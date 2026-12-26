@@ -3,3 +3,6 @@ src-tauri/target/
 src-tauri/gen/
 # The MCP program as Tauri wants it for the installer (scripts/installer.mjs)
 src-tauri/binaries/
+
+# The frames of the README's pictures (scripts/record-demo.mjs)
+docs/images/frames/

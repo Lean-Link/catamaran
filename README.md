@@ -9,10 +9,30 @@ was done can be undone.
 Catamaran is free and open source, from [Lean-Link](https://lean-link.com). It is written in Rust
 with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface.
 
+**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.0/Catamaran_0.1.0_x64-setup.exe)**
+(version 0.1.0, 9 MB) · [all versions](https://github.com/Lean-Link/catamaran/releases)
+
+![An assistant's plan is shown beside the folder, one step is left out, the rest is applied and then undone](docs/images/demo.gif)
+
+*Recorded from the built-in demo with made-up files. In the program, the plan comes from your
+assistant.*
+
 > **Beta, for Windows 10 and 11.** It is a side project: it comes without warranty and without
-> promised support. There is no installer yet, so for now you build it from source (below). The
-> program is not code-signed, so Windows may warn when you start a build you downloaded. Keep
-> backups of files that matter.
+> promised support. Keep backups of files that matter.
+
+## Install
+
+1. Download [Catamaran_0.1.0_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.0/Catamaran_0.1.0_x64-setup.exe)
+   and run it. It installs for your Windows account only and needs no administrator rights.
+2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose
+   **More info**, then **Run anyway**. The release page gives the file's SHA-256 checksum if you
+   want to compare it first.
+3. Start Catamaran from the Start menu. To connect an AI assistant, open Help > Setup Assistant:
+   it shows the line to give your assistant. The server program, `catamaran-mcp.exe`, is installed
+   beside Catamaran.
+
+To remove it again: Windows Settings > Apps > Installed apps > Catamaran > Uninstall. Your settings
+(`%APPDATA%\com.leanlink.catamaran`) are kept unless you tick "Delete the application data" there.
 
 ## Why another file manager
 
@@ -57,9 +77,9 @@ with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface
 
 Not built: macOS and Linux versions (partly prepared), and a few menu items that are shown greyed.
 
-## Build and run
+## Build from source
 
-You need, on Windows:
+You only need this to change Catamaran, or if you prefer to build it yourself. On Windows:
 
 - Rust (stable, through rustup) with the MSVC toolchain
 - Visual Studio Build Tools with "Desktop development with C++"
@@ -83,8 +103,9 @@ you can also edit by hand while Catamaran is closed.
 
 ## Use it with an AI assistant
 
-Build the server with `cargo build --release -p catamaran-mcp` in `src-tauri`, then register it
-with your MCP client. With Claude Code, for example:
+The installer puts the MCP server, `catamaran-mcp.exe`, beside `catamaran.exe` (from source:
+`cargo build --release -p catamaran-mcp` in `src-tauri`). Register it with your MCP client. With
+Claude Code, for example:
 
 ```bash
 claude mcp add catamaran -- C:\path\to\catamaran-mcp.exe --root C:\Users\me\Documents

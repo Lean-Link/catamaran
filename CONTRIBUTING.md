@@ -24,6 +24,9 @@ Some files are made by scripts. Run the script when its input changed, and send 
   makes the icon files beside it (the app uses `32x32.png`, `128x128.png`, `128x128@2x.png`,
   `icon.png` and `icon.ico`; delete the rest), then `scripts/installer-images.ps1` draws the two
   pictures of the Windows installer in `src-tauri/installer/`.
+- The README's pictures, `docs/images/demo.gif` and `plan.png`, after the interface changed in a
+  way they show: `node scripts/record-demo.mjs` plays the story in the browser demo (it needs Edge
+  or Chrome) and `python scripts/demo-gif.py` puts the frames together (it needs Pillow).
 
 ## How the code is laid out
 
