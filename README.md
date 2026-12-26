@@ -1,0 +1,129 @@
+# Catamaran
+
+A two-panel file manager for the keyboard, and one that an AI assistant can use safely: what the
+assistant wants to do with your files is shown to you as a plan before anything happens, and what
+was done can be undone.
+
+Catamaran is free and open source, from [Lean-Link](https://lean-link.com). It is written in Rust
+with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface.
+
+> **Beta, for Windows 10 and 11.** It is a side project: it comes without warranty and without
+> promised support. There is no installer yet, so for now you build it from source (below). The
+> program is not code-signed, so Windows may warn when you start a build you downloaded. Keep
+> backups of files that matter.
+
+## Why another file manager
+
+- **Two panels, every action on a key.** If you know Total Commander, you know Catamaran: the same
+  keys, menus and dialogs, by design. Configuration > Import from Total Commander reads your
+  existing settings (it never changes them).
+- **Safe for AI.** Catamaran comes with an MCP server, `catamaran-mcp`. An assistant such as Claude,
+  or a model running on your own hardware, can look things up, change options and work with files
+  through it, under rules you set:
+  - it reaches only the folders you allow, and can be limited to reading;
+  - the first time a client connects, Catamaran asks "Allow AI control?";
+  - file operations arrive as a **plan** that you read, change or drop before it runs;
+  - every operation goes into a **journal** and can be undone (Ctrl+Shift+Z);
+  - deleting means the Recycle Bin, unless you allow more.
+- **Private.** No account, no telemetry, no cloud service. Catamaran uses the network only when
+  you tell it to (FTP, Share with Phone).
+
+## What it does
+
+- **Panels:** tabs, Brief, Full, Comments, Tree, thumbnails and Quick View, custom columns and view
+  modes, a separate tree, folder history and hotlist, quick search, a command line, a breadcrumb
+  path bar. Large folders stay fast: 50,000 files open in about a third of a second.
+- **File operations:** copy, move, rename and delete with a question per name clash, in the
+  background if you like, with a queue; Recycle Bin; drag and drop and the clipboard with Explorer;
+  the Windows context menu.
+- **Archives:** zip and 7z as folders, to read and to pack, with passwords; split archives and RAR
+  to read; external packers.
+- **Tools:** search (also in archives, for duplicates, saved searches), Multi-Rename, Synchronize
+  Dirs, Compare By Content, Split and Combine, Encode and Decode, checksums, Change Attributes,
+  file comments, printing, Associate With.
+- **Viewer (F3):** text, binary, hex, pictures and more, reading only what is on screen, so a file
+  of any size opens at once.
+- **Network:** FTP, with or without TLS; passwords are kept in the Windows Credential Manager.
+- **Beyond Total Commander:** the operation journal with undo, AI plans, a review panel
+  (Ctrl+Shift+V: Markdown, pictures, PDF pages, differences), workspaces (Ctrl+Alt+1…9), a command
+  palette (Ctrl+Shift+P), a Space Map of what fills a drive (Ctrl+Shift+Q), and Share with Phone on
+  the local network.
+- **Make it yours:** every option of the Options dialog, Light, Dark and System themes with colour
+  sets, keyboard remapping, button bars, your own menus, language files (one JSON file per
+  language), and Total Commander plugins (off until you add one; each runs in a process of its
+  own).
+
+Not built: macOS and Linux versions (partly prepared), and a few menu items that are shown greyed.
+
+## Build and run
+
+You need, on Windows:
+
+- Rust (stable, through rustup) with the MSVC toolchain
+- Visual Studio Build Tools with "Desktop development with C++"
+- WebView2 (part of Windows 10 and 11)
+- Node.js (only to run the Tauri command line and the tests)
+
+```bash
+npm install
+npm run dev
+```
+
+- The installer: `npm run installer` builds the setup program, with `catamaran-mcp.exe`, the licence
+  files and the third-party notices in it (the result is in `src-tauri/target/release/bundle/`).
+  It installs for the current user and needs no administrator rights.
+- The interface alone, in a browser with a made-up file system that never touches the disk:
+  `npm run demo`, then http://localhost:1420.
+- Start folders can be given on the command line: `catamaran <left> [right]`.
+
+Settings are kept in `%APPDATA%\com.leanlink.catamaran\settings.toml`, a commented text file that
+you can also edit by hand while Catamaran is closed.
+
+## Use it with an AI assistant
+
+Build the server with `cargo build --release -p catamaran-mcp` in `src-tauri`, then register it
+with your MCP client. With Claude Code, for example:
+
+```bash
+claude mcp add catamaran -- C:\path\to\catamaran-mcp.exe --root C:\Users\me\Documents
+```
+
+`--root` names a folder the assistant may work in (repeat it for more); `--read-only` allows
+reading only. Help > Setup Assistant in Catamaran shows the line for your PC.
+[docs/mcp-server-design.md](docs/mcp-server-design.md) describes the tools and the rules.
+
+## Tests
+
+```bash
+npm test                      # the interface's rules (Node's test runner)
+cd src-tauri
+cargo test --workspace        # the file engine, the app's commands and the MCP server
+```
+
+## More to read
+
+- [docs/mcp-server-design.md](docs/mcp-server-design.md): the MCP server
+- [docs/plugins-design.md](docs/plugins-design.md): how plugins are kept in check
+- [docs/phone-link-design.md](docs/phone-link-design.md): Share with Phone
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to build, test and send changes
+
+## Catamaran and Total Commander
+
+Catamaran follows the way [Total Commander](https://www.ghisler.com) works, because that way of
+working has proved itself over decades. It is an independent program, written from scratch: it
+contains no code, pictures or other files of Total Commander, and it was made by watching how that
+program behaves from the outside only. Catamaran is not affiliated with or endorsed by Total
+Commander's author, Christian Ghisler (Ghisler Software GmbH). If you like this way of working,
+consider buying Total Commander too.
+
+## Licence
+
+Catamaran is free software from [Lean-Link](https://lean-link.com), under the MIT licence or the
+Apache License 2.0, as you prefer: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE). It
+comes without warranty and without promised support.
+
+The open-source software it is built with, and those licences, are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (made by `node scripts/notices.mjs`).
+
+Unless you say otherwise, what you contribute is licensed in the same way, MIT or Apache-2.0,
+without further terms.

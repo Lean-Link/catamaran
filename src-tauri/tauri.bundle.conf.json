@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/catamaran-mcp"],
+    "resources": {
+      "../LICENSE-MIT": "LICENSE-MIT",
+      "../LICENSE-APACHE": "LICENSE-APACHE",
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+    },
+    "shortDescription": "A two-panel file manager that AI can use safely",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

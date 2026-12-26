@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the main window and the F3 viewer windows (viewer-1, viewer-2…) and the search windows. App commands (list_dir, open_path...) are allowed by default.",
+  "windows": ["main", "viewer-*", "search-*"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-theme",
+    "core:window:allow-set-title",
+    "core:window:allow-close",
+    "core:window:allow-set-focus"
+  ]
+}

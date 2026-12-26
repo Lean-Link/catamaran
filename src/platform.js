@@ -1,0 +1,105 @@
+// What differs between Windows and the builds for macOS and Linux, as far as the window
+// decides it: which system this is, the Attr column, the context menu that stands in for
+// Explorer's, the Properties text, and the options that only Windows can offer.
+// Pure functions, tested by tests/platform.test.mjs. On Windows nothing here changes anything.
+
+/**
+ * "windows", "macos" or "linux", from the web view's own description of itself.
+ * `override` (the browser demo's `?platform=`) wins when it names one of the three.
+ */
+export function platformOf(userAgent, override = null) {
+  if (["windows", "macos", "linux"].includes(override)) return override;
+  const ua = String(userAgent ?? "");
+  if (/Windows/i.test(ua)) return "windows";
+  if (/Mac OS X|Macintosh/i.test(ua)) return "macos";
+  if (/Linux|X11|BSD/i.test(ua)) return "linux";
+  return "windows";
+}
+
+/** Permission bits as `ls -l` writes them: 0o755 -> `rwxr-xr-x` (with s / t for the special bits). */
+export function modeText(mode) {
+  let out = "";
+  for (const [shift, special, mark] of [[6, 0o4000, "s"], [3, 0o2000, "s"], [0, 0o1000, "t"]]) {
+    const bits = (mode >> shift) & 7;
+    const on = (mode & special) !== 0;
+    const x = (bits & 1) !== 0;
+    out += (bits & 4 ? "r" : "-") + (bits & 2 ? "w" : "-") + (on ? (x ? mark : mark.toUpperCase()) : x ? "x" : "-");
+  }
+  return out;
+}
+
+/**
+ * The Attr column. An entry with permission bits (macOS and Linux) shows them; any other
+ * shows the original's `rahs`: r(ead-only) a(rchive) h(idden) s(ystem), "-" when off.
+ */
+export function attrText(it) {
+  if (Number.isInteger(it.mode)) return modeText(it.mode);
+  return (it.readonly ? "r" : "-") + (it.archive ? "a" : "-") + (it.hidden ? "h" : "-") + (it.system ? "s" : "-");
+}
+
+/**
+ * The context menu where Explorer's doesn't exist: `items` are the files and folders it is
+ * for (none: the folder's background). "-" is a separator line.
+ */
+export function contextMenuItems(items) {
+  if (!items.length) {
+    return [{ id: "copypath", label: "Copy Path" }, "-", { id: "properties", label: "Properties" }];
+  }
+  const one = items.length === 1;
+  return [
+    ...(one ? [{ id: "open", label: "Open" }] : []),
+    ...(one ? [{ id: "opendefault", label: items[0].isDir ? "Open in the System's File Manager" : "Open With the Default Program" }] : []),
+    ...(one && !items[0].isDir ? [{ id: "view", label: "View (Lister)" }] : []),
+    { id: "pack", label: "Pack files…" },
+    "-",
+    { id: "copypath", label: one ? "Copy Path" : "Copy Paths" },
+    ...(one ? [{ id: "rename", label: "Rename" }] : []),
+    { id: "delete", label: "Delete" },
+    "-",
+    { id: "properties", label: "Properties" },
+  ];
+}
+
+/**
+ * The lines of our own Properties box. `entries`: `{ path, item }` for each file or folder;
+ * `fmt`: `{ bytes(n), date(ms) }` from the window, so sizes and dates read as in the panels.
+ */
+export function propertyLines(entries, fmt) {
+  if (entries.length === 1) {
+    const { path, item } = entries[0];
+    return [
+      ["Path", path],
+      ["Kind", item.isDir ? "Folder" : item.ext ? `File (.${item.ext})` : "File"],
+      ...(item.isDir ? [] : [["Size", `${fmt.bytes(item.size)}`]]),
+      ...(item.modified != null ? [["Modified", fmt.date(item.modified)]] : []),
+      [Number.isInteger(item.mode) ? "Permissions" : "Attributes", attrText(item)],
+    ];
+  }
+  const files = entries.filter((e) => !e.item.isDir);
+  const folders = entries.length - files.length;
+  return [
+    ["Items", `${files.length} file(s), ${folders} folder(s)`],
+    ["Size of the files", fmt.bytes(files.reduce((sum, e) => sum + (e.item.size || 0), 0))],
+  ];
+}
+
+/** What Windows alone offers, and why it is switched off elsewhere. */
+const WINDOWS_ONLY = {
+  "display.iconSource=windows": "Windows' own icons exist on Windows only: Catamaran's drawings are used",
+  "display.overlayIcons": "Overlay icons come from Windows' Explorer",
+  "display.shortNames": "Short (8.3) names are kept by Windows only",
+  "colors.windows_cursor": "The Windows theme exists on Windows only",
+};
+
+/**
+ * Options to grey out on this system: `{ "display.iconSource=windows": reason, … }`. A key
+ * with `=value` names one choice of a set of radio buttons. Empty on Windows.
+ */
+export function unavailableOptions(platform) {
+  return platform === "windows" ? {} : { ...WINDOWS_ONLY };
+}
+
+/** Settings as this system can use them: off Windows, Windows' icons become the built-in drawings. */
+export function iconSourceFor(platform, wanted) {
+  return platform === "windows" ? wanted : "builtin";
+}

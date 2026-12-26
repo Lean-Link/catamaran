@@ -1,0 +1,26 @@
+[package]
+name = "catamaran-mcp"
+version = "0.1.0"
+description = "MCP server for Catamaran: find things, change options, layout and shortcuts, open folders and run commands, and file tools inside allowed folders (docs/mcp-server-design.md)"
+license = "MIT OR Apache-2.0"
+authors = ["Lean-Link and the Catamaran contributors"]
+edition = "2021"
+rust-version = "1.88"
+
+[[bin]]
+name = "catamaran-mcp"
+path = "src/main.rs"
+
+[dependencies]
+catamaran-core = { path = "../core" }
+# The official MCP Rust SDK: server, tool/prompt macros and the stdio transport.
+rmcp = { version = "3.16", default-features = false, features = ["base64", "macros", "server", "transport-io"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+# The integration test drives the server through a real MCP client over stdio.
+rmcp = { version = "3.16", default-features = false, features = ["client", "transport-child-process"] }
+# The delete test checks that the file landed in the Recycle Bin, then empties it of that file.
+trash = "5.2.3"

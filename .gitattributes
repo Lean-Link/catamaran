@@ -1,0 +1,14 @@
+# Vendored code is kept byte for byte (tests/review-pdf.test.mjs checks its hashes).
+src/vendor/** -text
+
+# Working notes for the people and AI chats that build Catamaran: kept in this repository, left
+# out of what is published (`git archive` skips them; see CONTRIBUTING.md, "Publishing").
+/CLAUDE.md export-ignore
+/.claude export-ignore
+/docs/HANDOFF.md export-ignore
+/docs/PARALLEL-WORK.md export-ignore
+/docs/tracks export-ignore
+/docs/briefs export-ignore
+/docs/tc-gap-report-2026-12-21.md export-ignore
+/docs/blueprint-gap-analysis.md export-ignore
+/docs/craft-evidence-report.md export-ignore

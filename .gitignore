@@ -1,0 +1,5 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+# The MCP program as Tauri wants it for the installer (scripts/installer.mjs)
+src-tauri/binaries/

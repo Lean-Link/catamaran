@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Catamaran</title>
+    <!-- Light / Dark / System; color-scheme lets the browser pick light or dark native controls early. -->
+    <meta name="color-scheme" content="light dark" />
+    <script src="theme-boot.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="main.js" defer></script>
+  </head>
+  <body>
+    <div class="topbar">
+      <!-- Filled by menu.js from the menu list in main.js -->
+      <nav class="menubar" aria-label="Main menu"></nav>
+      <!-- Background transfers (queue.js): shown while one runs or waits; opens the manager -->
+      <button class="bg-chip" type="button" hidden></button>
+      <!-- Phone link (Net > Share with Phone): shown while a folder is shared; a click stops it -->
+      <button class="share-chip" type="button" hidden></button>
+      <em class="demo-badge" title="Fake file list for styling; no files are read or changed">Demo data</em>
+    </div>
+
+    <!-- Button bar: filled by main.js from settings.buttonBar (command ids in COMMANDS) -->
+    <div class="toolbar" role="toolbar" aria-label="Button bar"></div>
+
+    <main class="panels">
+      <section class="panel" id="left" aria-label="Left panel"></section>
+      <div class="splitter" aria-hidden="true"></div>
+      <!-- Button bar 2 (vertical), between the panels as in the original: settings.buttonBar2 -->
+      <div class="vbar" role="toolbar" aria-label="Button bar 2" aria-orientation="vertical"></div>
+      <section class="panel" id="right" aria-label="Right panel"></section>
+    </main>
+
+    <!-- Command line: the prompt shows the active panel's folder; typed letters land here. -->
+    <div class="cmdline">
+      <label class="prompt" for="cmd"></label>
+      <input id="cmd" type="text" list="cmd-history" autocomplete="off" spellcheck="false" aria-label="Command line" />
+      <datalist id="cmd-history"></datalist>
+    </div>
+
+    <!-- Filled by main.js: F3 View … F8 Delete, Alt+F4 Exit -->
+    <footer class="fkeys" aria-label="Function keys"></footer>
+
+    <template id="panel-template">
+      <div class="drive-row">
+        <select class="drive" aria-label="Drive"></select>
+        <span class="drive-info"></span>
+        <button class="go-root" type="button" title="Root folder (Ctrl+\)">\</button>
+        <button class="go-up" type="button" title="Parent folder (Backspace)">..</button>
+      </div>
+      <!-- Folder tabs: shown once a panel has two or more (Ctrl+T) -->
+      <div class="tabs" role="tablist" hidden></div>
+      <div class="path-row">
+        <div class="path" title=""></div>
+        <button class="hist" type="button" title="Folder history (Alt+Down)">*</button>
+        <button class="hot" type="button" title="Directory hotlist (Ctrl+D)">▾</button>
+      </div>
+      <div class="cols row-grid">
+        <span class="fi" aria-hidden="true"></span>
+        <span data-sort="name" class="name" title="Sort by name (Ctrl+F3)">Name</span>
+        <span data-sort="ext" class="ext" title="Sort by extension (Ctrl+F4)">Ext</span>
+        <span data-sort="size" class="num" title="Sort by size (Ctrl+F6)">Size</span>
+        <span data-sort="time" class="date" title="Sort by date (Ctrl+F5)">Date</span>
+        <span class="attr" title="Attributes: read-only, archive, hidden, system">Attr</span>
+        <span data-sort="comment" class="comment" title="Sort by comment (descript.ion; Ctrl+Z edits one)">Comment</span>
+      </div>
+      <div class="list" tabindex="-1" role="listbox"></div>
+      <div class="status"></div>
+    </template>
+  </body>
+</html>

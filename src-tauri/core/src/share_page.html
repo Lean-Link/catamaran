@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Catamaran</title>
+<style nonce="{{NONCE}}">
+  :root { color-scheme: light dark; --bg: #ffffff; --fg: #1b1c1f; --muted: #6a6d75; --line: #e1e3e8; --accent: #1f5fbf; --accent-fg: #ffffff; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1e1f22; --fg: #e6e7ea; --muted: #9a9da6; --line: #33353b; --accent: #5b9bff; --accent-fg: #10131a; --bad: #ffb4ab; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  h1 { margin: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #crumbs { margin-top: 4px; font-size: 14px; color: var(--muted); overflow-x: auto; white-space: nowrap; }
+  #crumbs button { border: 0; background: none; color: var(--accent); font: inherit; padding: 2px 0; }
+  #tools { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  #tools.off { display: none; }
+  #pick { border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; padding: 9px 14px; }
+  #pick:disabled { opacity: 0.5; }
+  #state { font-size: 14px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #state.bad { color: var(--bad); }
+  #file { display: none; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li > * { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; }
+  .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .dir .name { font-weight: 600; }
+  .dir .name::before { content: "\1F4C1  "; }
+  .meta { flex: none; font-size: 13px; color: var(--muted); text-align: right; }
+  #note { padding: 14px; color: var(--muted); font-size: 14px; }
+  #note.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Catamaran</h1>
+  <div id="crumbs"></div>
+  <div id="tools" class="off">
+    <button id="pick" type="button">Upload files</button>
+    <span id="state"></span>
+    <input id="file" type="file" multiple>
+  </div>
+</header>
+<ul id="list"></ul>
+<div id="note">Loading…</div>
+<script nonce="{{NONCE}}">
+(() => {
+  "use strict";
+  // Every request goes to this share's own address; the token is part of the path.
+  const base = location.pathname.replace(/\/?$/, "/");
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  let here = "";
+  let maxUpload = 0;
+  let busy = false;
+
+  const size = (n) => {
+    if (n < 1024) return n + " B";
+    const units = ["KB", "MB", "GB", "TB"];
+    let v = n / 1024;
+    let u = 0;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+    return (v < 10 ? v.toFixed(1) : Math.round(v)) + " " + units[u];
+  };
+  const day = (ms) => (ms ? new Date(ms).toLocaleDateString() : "");
+  const join = (dir, name) => (dir ? dir + "/" + name : name);
+  const address = (what, params) => base + what + "?" + Object.entries(params).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+
+  function note(text, bad) {
+    $("note").textContent = text;
+    $("note").className = bad ? "bad" : "";
+  }
+
+  function crumbs(folder) {
+    const box = $("crumbs");
+    box.replaceChildren();
+    const parts = here ? here.split("/") : [];
+    const link = (text, path) => {
+      const b = make("button", "", text);
+      b.type = "button";
+      b.addEventListener("click", () => go(path));
+      return b;
+    };
+    box.append(link(folder, ""));
+    parts.forEach((part, i) => box.append(" / ", link(part, parts.slice(0, i + 1).join("/"))));
+  }
+
+  async function load() {
+    let data;
+    try {
+      const res = await fetch(address("list", { path: here }), { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status === 404 ? "This folder is not there (any more)." : "The share did not answer (" + res.status + ").");
+      data = await res.json();
+    } catch (e) {
+      $("list").replaceChildren();
+      note(e instanceof TypeError ? "No connection. The share may have been stopped, or the phone left the Wi-Fi." : e.message, true);
+      return;
+    }
+    here = data.path;
+    maxUpload = data.maxUpload;
+    $("title").textContent = data.folder;
+    document.title = data.folder + " · Catamaran";
+    $("tools").className = data.uploads ? "" : "off";
+    crumbs(data.folder);
+    const rows = data.entries.map((entry) => {
+      const li = make("li", entry.dir ? "dir" : "");
+      let row;
+      if (entry.dir) {
+        row = make("button");
+        row.type = "button";
+        row.addEventListener("click", () => go(join(here, entry.name)));
+      } else {
+        row = make("a");
+        row.href = address("file", { path: join(here, entry.name) });
+        row.download = entry.name;
+      }
+      row.append(make("span", "name", entry.name), make("span", "meta", entry.dir ? "" : size(entry.size) + " · " + day(entry.modified)));
+      li.append(row);
+      return li;
+    });
+    $("list").replaceChildren(...rows);
+    note(rows.length ? (data.more ? data.more + " more items are not shown." : "") : "This folder is empty.", false);
+  }
+
+  function go(path) {
+    here = path;
+    history.pushState(null, "", "#" + encodeURIComponent(path));
+    scrollTo(0, 0);
+    load();
+  }
+
+  function send(file, into) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", address("upload", { path: into, name: file.name }));
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) state(file.name + ": " + Math.round((e.loaded / e.total) * 100) + " %");
+      };
+      xhr.onload = () => (xhr.status === 200 ? resolve() : reject(new Error(xhr.responseText || "Refused (" + xhr.status + ")")));
+      xhr.onerror = () => reject(new Error("The connection broke"));
+      xhr.send(file);
+    });
+  }
+
+  function state(text, bad) {
+    $("state").textContent = text;
+    $("state").className = bad ? "bad" : "";
+  }
+
+  async function upload(files) {
+    if (busy || !files.length) return;
+    busy = true;
+    $("pick").disabled = true;
+    const into = here;
+    let done = 0;
+    const failed = [];
+    for (const file of files) {
+      if (file.size > maxUpload) {
+        failed.push(file.name + ": larger than " + size(maxUpload));
+        continue;
+      }
+      try {
+        state(file.name + "…");
+        await send(file, into);
+        done += 1;
+      } catch (e) {
+        failed.push(file.name + ": " + e.message);
+      }
+    }
+    busy = false;
+    $("pick").disabled = false;
+    $("file").value = "";
+    state(failed.length ? failed.join("; ") : done + (done === 1 ? " file uploaded" : " files uploaded"), failed.length > 0);
+    load();
+  }
+
+  $("pick").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", () => upload([...$("file").files]));
+  addEventListener("popstate", () => {
+    here = decodeURIComponent(location.hash.slice(1));
+    load();
+  });
+  // Tells Catamaran this device is still there (its chip counts connected devices).
+  setInterval(() => {
+    if (!document.hidden) fetch(base + "ping", { cache: "no-store" }).catch(() => {});
+  }, 20000);
+  try {
+    here = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    here = "";
+  }
+  load();
+})();
+</script>
+</body>
+</html>

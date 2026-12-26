@@ -1,0 +1,57 @@
+[package]
+name = "catamaran"
+version = "0.1.0"
+description = "A fast dual-pane file manager"
+license = "MIT OR Apache-2.0"
+authors = ["Lean-Link and the Catamaran contributors"]
+edition = "2021"
+rust-version = "1.77.2"
+
+# core/ is Catamaran's file engine without Tauri (docs/mcp-server-design.md); the app and the
+# coming MCP server both build on it. One workspace, so they share target/ and Cargo.lock.
+[workspace]
+members = ["core", "mcp"]
+
+[lib]
+# The `_lib` suffix avoids a name clash with the binary on Windows.
+name = "catamaran_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+catamaran-core = { path = "core" }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+notify = "8.2.0"
+# The control channel (control.rs): a named pipe server on the runtime Tauri already runs.
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"] }
+serde_json = "1.0.154"
+# settings.toml (settings.rs); the same version Tauri already brings in.
+toml = "1"
+
+# The viewer's search (core/src/viewer.rs) runs through these; optimise them in development
+# builds too, so a search through a few hundred MB is as quick in `tauri dev` as in a release.
+# Profiles live here, at the workspace root, for every member.
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_NetManagement", "Win32_NetworkManagement_WNet", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time"] }
+# Same versions Tauri uses, so the WebView2 types match (see lib.rs: browser keys off).
+webview2-com = "0.39"
+# Also the Shell context menu (shell_menu.rs): IShellFolder / IContextMenu, a hidden window and
+# TrackPopupMenuEx on an OLE thread; and the Windows file-type icons (file_icons.rs).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+# What windows' `implement` macro refers to (preview.rs); already part of `windows`.
+windows-core = "0.62"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
