@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attrText, contextMenuItems, iconSourceFor, modeText, platformOf, propertyLines, unavailableOptions } from "../src/platform.js";
+import { attrText, contextMenuItems, iconSourceFor, modeText, platformOf, propertyLines, unavailableCommands, unavailableOptions } from "../src/platform.js";
 
 test("the system is read from the web view's description of itself", () => {
   assert.equal(platformOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0"), "windows");
@@ -64,4 +64,16 @@ test("Windows-only options are greyed out elsewhere, with a reason, and never on
   assert.equal(iconSourceFor("windows", "builtin"), "builtin");
   assert.equal(iconSourceFor("linux", "windows"), "builtin");
   assert.equal(iconSourceFor("macos", "builtin"), "builtin");
+});
+
+test("Windows-only commands are greyed out elsewhere, with a reason, and never on Windows", () => {
+  assert.deepEqual(unavailableCommands("windows"), {});
+  for (const system of ["linux", "macos"]) {
+    const off = unavailableCommands(system);
+    for (const id of ["volumelabel", "netconnect", "netdisconnect", "netshare", "netunshare", "adminshares", "net", "associate", "clipcopy", "clipcut", "clippaste", "explorerpreview"]) {
+      assert.ok(off[id]?.length > 20, id);
+    }
+    // What works everywhere stays: the phone link, the internal associations, a terminal.
+    for (const id of ["phoneshare", "internalassoc", "terminal", "sysinfo", "properties"]) assert.equal(off[id], undefined, id);
+  }
 });

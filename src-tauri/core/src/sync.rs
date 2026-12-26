@@ -101,11 +101,13 @@ fn list(dir: &Path, errors: &mut Vec<String>) -> BTreeMap<String, Entry> {
     map
 }
 
+/// A row's path below the compared folders, with this system's separator: `apply_actions` joins
+/// it to both folders as it is.
 fn join_rel(rel: &str, name: &str) -> String {
     if rel.is_empty() {
         name.to_string()
     } else {
-        format!("{rel}\\{name}")
+        format!("{rel}{}{name}", std::path::MAIN_SEPARATOR)
     }
 }
 

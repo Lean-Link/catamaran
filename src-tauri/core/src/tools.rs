@@ -139,16 +139,23 @@ fn change_one(path: &Path, change: &AttrChange) -> io::Result<()> {
     Ok(())
 }
 
+/// Unix has read-only as "nobody may write" and no archive, hidden or system attribute; a file
+/// has no changeable creation date there.
 #[cfg(not(windows))]
 fn change_one(path: &Path, change: &AttrChange) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
     if let Some(ro) = change.readonly {
         let mut perms = fs::metadata(path)?.permissions();
-        perms.set_readonly(ro);
-        fs::set_permissions(path, perms)?;
+        // Read-only takes the write permission from everybody; back, only the owner gets it
+        // (the standard library's `set_readonly(false)` would give it to everybody).
+        let mode = if ro { perms.mode() & !0o222 } else { perms.mode() | 0o200 };
+        if mode != perms.mode() {
+            perms.set_mode(mode);
+            fs::set_permissions(path, perms)?;
+        }
     }
     if let Some(ms) = change.modified {
-        let file = fs::File::options().write(true).open(path)?;
-        file.set_modified(ms_to_time(ms))?;
+        crate::op_extra::set_modified(path, ms_to_time(ms))?;
     }
     Ok(())
 }

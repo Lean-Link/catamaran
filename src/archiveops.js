@@ -2,6 +2,7 @@
 // The window's helpers come in as `app` (see createArchiveOps in main.js).
 import { cleanPackers, createPasswords, isArchiveName, packerFor } from "./archives.js";
 import { packFormats } from "./plugins.js";
+import { lastSep } from "./paths.js";
 import { packDialog, passwordDialog } from "./packdialog.js";
 
 /**
@@ -62,7 +63,7 @@ export function createArchiveOps(app) {
     const short = items.map((it) => baseName(it.name).toLowerCase());
     const nameOf = (it, i) => (short.indexOf(short[i]) === short.lastIndexOf(short[i]) ? baseName(it.name) : baseName(fullName(it)));
     const jobs = answer.each
-      ? items.map((it, i) => ({ items: [it], dest: joinPath(dest.slice(0, dest.lastIndexOf("\\") + 1), `${nameOf(it, i)}.${answer.format}`) }))
+      ? items.map((it, i) => ({ items: [it], dest: joinPath(dest.slice(0, lastSep(dest) + 1), `${nameOf(it, i)}.${answer.format}`) }))
       : [{ items, dest }];
     const kinds = await Promise.all(jobs.map((j) => call("path_kind", { path: j.dest }).catch(() => "missing")));
     const there = jobs.filter((_, i) => kinds[i] !== "missing");

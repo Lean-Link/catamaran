@@ -72,6 +72,38 @@ export function resolvePath(base, arg, rootOf) {
   return fixedRoot + out.join("\\") || base;
 }
 
+/**
+ * Where the separator before a path's last name is (one at the very end doesn't count); -1
+ * when there is none. A Unix path is cut at `/` only: `\` can be part of a name there.
+ */
+export function lastSep(path) {
+  return isUnixPath(path) ? path.replace(/\/+$/, "").lastIndexOf("/") : path.replace(/[\\/]+$/, "").lastIndexOf("\\");
+}
+
+/** A path's last name as it is written: `C:\a\b.txt` and `/a/b.txt` give `b.txt`. */
+export const lastName = (path) => path.slice(lastSep(path) + 1);
+
+/** A path's folder and last name: `C:\a.txt` gives [`C:\`, `a.txt`], `/a.txt` gives [`/`, `a.txt`]. */
+export function splitLast(path) {
+  const cut = lastSep(path);
+  let dir = path.slice(0, Math.max(cut, 0));
+  if (isUnixPath(path)) dir ||= "/";
+  else if (/^[a-z]:$/i.test(dir)) dir += "\\";
+  return [dir, path.slice(cut + 1)];
+}
+
+/**
+ * A path as a key for comparing folders. Windows: lower case, `\` for `/`, no separator at the
+ * end (`C:\` is `c:`). Unix: as written, without a `/` at the end (the root is the empty text).
+ */
+export const pathKey = (path) => (isUnixPath(path) ? path.replace(/\/+$/, "") : path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase());
+
+/** Whether `path` is `folder` or lies somewhere below it. */
+export function isWithin(path, folder) {
+  const [p, f] = [pathKey(path), pathKey(folder)];
+  return p === f || p.startsWith(f + (isUnixPath(folder) ? "/" : "\\"));
+}
+
 /** The last name of a path, whatever its separators. */
 export const baseName = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 

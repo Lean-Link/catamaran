@@ -27,6 +27,7 @@ pub async fn thumbnails(paths: Vec<String>, size: u32, pictures_only: bool) -> R
 }
 
 /// Files Windows' own picture codecs read.
+#[cfg_attr(not(windows), allow(dead_code))] // used by the Windows code only
 pub(crate) fn is_picture(path: &str) -> bool {
     const EXTS: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "dib", "webp", "ico", "tif", "tiff", "heic", "heif", "avif", "jxr", "wdp", "svg"];
     std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| EXTS.iter().any(|x| x.eq_ignore_ascii_case(e)))

@@ -137,9 +137,10 @@ impl DirTree {
     }
 
     fn path(&self, trail: &[usize]) -> String {
-        let mut path = self.root.trim_end_matches('\\').to_string();
+        let sep = std::path::MAIN_SEPARATOR;
+        let mut path = self.root.trim_end_matches(sep).to_string();
         for &k in trail {
-            path.push('\\');
+            path.push(sep);
             path.push_str(&self.folders[k].name);
         }
         path

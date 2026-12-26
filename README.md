@@ -9,20 +9,26 @@ was done can be undone.
 Catamaran is free and open source, from [Lean-Link](https://lean-link.com). It is written in Rust
 with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface.
 
-**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.1/Catamaran_0.1.1_x64-setup.exe)**
-(version 0.1.1, 9 MB) · [all versions](https://github.com/Lean-Link/catamaran/releases)
+**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_x64-setup.exe)**
+(version 0.1.2, 9 MB) · **Linux:** [.deb package](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.deb) (12 MB) or
+[AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.AppImage) (86 MB) ·
+[all versions](https://github.com/Lean-Link/catamaran/releases)
 
 ![An assistant's plan is shown beside the folder, one step is left out, the rest is applied and then undone](docs/images/demo.gif)
 
 *Recorded from the built-in demo with made-up files. In the program, the plan comes from your
 assistant.*
 
-> **Beta, for Windows 10 and 11.** It is a side project: it comes without warranty and without
-> promised support. Keep backups of files that matter.
+> **Beta, for Windows 10 and 11 and for Linux (64-bit Intel or AMD).** The Linux version is new:
+> it is built and tried on Ubuntu, on a test server and not yet on a desktop in daily use. It is a
+> side project: it comes without warranty and without promised support. Keep backups of files
+> that matter.
 
 ## Install
 
-1. Download [Catamaran_0.1.1_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.1/Catamaran_0.1.1_x64-setup.exe)
+### Windows
+
+1. Download [Catamaran_0.1.2_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_x64-setup.exe)
    and run it. It installs for your Windows account only and needs no administrator rights.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose
    **More info**, then **Run anyway**. The release page gives the file's SHA-256 checksum if you
@@ -33,6 +39,30 @@ assistant.*
 
 To remove it again: Windows Settings > Apps > Installed apps > Catamaran > Uninstall. Your settings
 (`%APPDATA%\com.leanlink.catamaran`) are kept unless you tick "Delete the application data" there.
+
+### Linux
+
+- **Debian, Ubuntu and systems built on them** (Ubuntu 22.04 or Debian 12 and newer): download
+  [Catamaran_0.1.2_amd64.deb](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.deb), then
+
+  ```bash
+  sudo apt install ./Catamaran_0.1.2_amd64.deb
+  ```
+
+  Catamaran is then in the applications menu, and `catamaran` starts it from a terminal. The
+  package also installs `catamaran-mcp`, the server program for an AI assistant (Help > Setup
+  Assistant shows the line to give your assistant). To remove it: `sudo apt remove catamaran`.
+- **Any other distribution:** download [Catamaran_0.1.2_amd64.AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.AppImage),
+  allow it to run (`chmod +x Catamaran_0.1.2_amd64.AppImage`) and start it. It is one file with
+  everything inside and installs nothing. To connect an AI assistant, use the .deb package or
+  build `catamaran-mcp` from source: the copy inside the AppImage has no fixed place on disk.
+
+The release page gives the files' SHA-256 checksums. Settings are kept in
+`~/.config/com.leanlink.catamaran`.
+
+Not in the Linux version yet: Windows' network drives and folder sharing, files on the clipboard
+and Explorer's preview (greyed out there, with the reason), plugins (they are Windows programs),
+FTP with TLS, and saved FTP passwords.
 
 ## Why another file manager
 
@@ -75,7 +105,7 @@ To remove it again: Windows Settings > Apps > Installed apps > Catamaran > Unins
   language), and Total Commander plugins (off until you add one; each runs in a process of its
   own).
 
-Not built: macOS and Linux versions (partly prepared), and a few menu items that are shown greyed.
+Not built: a macOS version (partly prepared), and a few menu items that are shown greyed.
 
 ## Build from source
 
@@ -94,6 +124,9 @@ npm run dev
 - The installer: `npm run installer` builds the setup program, with `catamaran-mcp.exe`, the licence
   files and the third-party notices in it (the result is in `src-tauri/target/release/bundle/`).
   It installs for the current user and needs no administrator rights.
+- On Linux the same two commands work once [Tauri's packages](https://tauri.app/start/prerequisites/#linux)
+  are installed (GTK 3 and WebKitGTK 4.1); `npm run installer` builds a .deb package and an
+  AppImage there. `.github/workflows/` shows the exact steps on Ubuntu.
 - The interface alone, in a browser with a made-up file system that never touches the disk:
   `npm run demo`, then http://localhost:1420.
 - Start folders can be given on the command line: `catamaran <left> [right]`.

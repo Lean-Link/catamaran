@@ -4,6 +4,8 @@
 //   locked "yes"  - the tab stays on `root`; opening another folder there makes a new tab
 //   locked "dirs" - folder changes are allowed; choosing the tab again goes back to `root`
 
+import { pathKey } from "./paths.js";
+
 export const LOCKS = ["yes", "dirs"];
 
 /** What a tab keeps when its folder, sort or cursor is written anew: its lock. */
@@ -18,7 +20,7 @@ export const staysPut = (tab, path) => tab?.locked === "yes" && !!tab.root && !s
 /** The folder a tab shows when it is chosen: a "dirs" lock goes back to its own (if wanted). */
 export const pathOnChoose = (tab, { lockedReturn }) => (tab.locked === "dirs" && lockedReturn && tab.root ? tab.root : tab.path);
 
-const plain = (p) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+const plain = pathKey;
 export const sameFolder = (a, b) => plain(a) === plain(b);
 
 /** Options > Folder Tabs: `*` before a locked tab's name, long names cut with `…`. */

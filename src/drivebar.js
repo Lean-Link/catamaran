@@ -5,7 +5,10 @@ import { el } from "./dialog.js";
 /** `C:\` -> `c`; a share without a letter -> its root. */
 export function driveName(root) {
   const letter = /^([a-z]):/i.exec(root);
-  return letter ? letter[1].toLowerCase() : root.replace(/\\$/, "");
+  if (letter) return letter[1].toLowerCase();
+  // A Unix mount point: `/` itself, or its last folder (`/media/me/STICK` is `STICK`).
+  if (root.startsWith("/")) return root === "/" ? "/" : root.replace(/\/+$/, "").split("/").pop();
+  return root.replace(/\\$/, "");
 }
 
 /** Which bars there are: [] | ["both"] | ["left", "right"]. */

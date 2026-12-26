@@ -4,7 +4,7 @@
 import { createTree } from "./tree.js";
 import { cleanTrees, cleanTreeWidth, panelGrid } from "./panellayout.js";
 
-const samePath = (a, b) => a.replace(/\\+$/, "").toLowerCase() === b.replace(/\\+$/, "").toLowerCase();
+import { samePath } from "./paths.js";
 
 /**
  * app: { settings, panels, box (.panels), call, load(p, path), activate(side, focus), focusPanel(p),

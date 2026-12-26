@@ -99,6 +99,30 @@ export function unavailableOptions(platform) {
   return platform === "windows" ? {} : { ...WINDOWS_ONLY };
 }
 
+/** Commands that only Windows can carry out, and what is said where they are greyed out. */
+const WINDOWS_COMMANDS = {
+  volumelabel: "Volume labels can be changed on Windows only",
+  netconnect: "Network drives are connected by Windows. Here, mount the share with the system's own tools: it then shows in the drive list",
+  netdisconnect: "Network drives are connected by Windows. Here, unmount the share with the system's own tools",
+  netshare: "Sharing a folder on the network is done by Windows. Share with Phone works here",
+  netunshare: "Sharing a folder on the network is done by Windows",
+  adminshares: "Administrator shares exist on Windows only",
+  net: "The list of computers on the network comes from Windows",
+  associate: "File types are tied to programs by Windows. Internal Associations does it inside Catamaran",
+  clipcopy: "Files on the clipboard work on Windows only so far",
+  clipcut: "Files on the clipboard work on Windows only so far",
+  clippaste: "Files on the clipboard work on Windows only so far",
+  explorerpreview: "Explorer's preview exists on Windows only",
+};
+
+/**
+ * Commands to grey out on this system: `{ id: reason }`, by the command's id (the ids of
+ * main.js' command table, and a few that only the menus have). Empty on Windows.
+ */
+export function unavailableCommands(platform) {
+  return platform === "windows" ? {} : { ...WINDOWS_COMMANDS };
+}
+
 /** Settings as this system can use them: off Windows, Windows' icons become the built-in drawings. */
 export function iconSourceFor(platform, wanted) {
   return platform === "windows" ? wanted : "builtin";

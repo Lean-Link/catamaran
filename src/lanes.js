@@ -1,17 +1,22 @@
 // Which file operations may run side by side: a background transfer and one started from the
 // panels, as long as they work on different files. Pure, tested.
 
-const norm = (path) => path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+import { isUnixPath, isWithin, lastName, pathKey } from "./paths.js";
+
+const norm = pathKey;
 
 /** Whether one of `a` is, contains or lies inside one of `b`. An operation without paths (null) clashes with everything. */
 export function clash(a, b) {
   if (!a || !b) return true;
-  const other = b.map(norm);
-  return a.map(norm).some((x) => other.some((y) => x === y || x.startsWith(`${y}\\`) || y.startsWith(`${x}\\`)));
+  return a.some((x) => b.some((y) => isWithin(x, y) || isWithin(y, x)));
 }
 
 /** What a copy or move works on: the sources, and where each one lands. */
 export function transferPaths(sources, destDir, targetName = null) {
+  if (isUnixPath(destDir)) {
+    const dest = destDir.replace(/\/+$/, "");
+    return [...sources, ...sources.map((s) => `${dest}/${targetName ?? lastName(s)}`)];
+  }
   const dest = destDir.replace(/[\\/]+$/, "");
   return [...sources, ...sources.map((s) => `${dest}\\${targetName ?? norm(s).split("\\").pop()}`)];
 }

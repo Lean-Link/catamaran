@@ -4,8 +4,11 @@
 // archives (which Windows can't drag), the page follows the mouse itself. Both end in over() and
 // drop() below, so the same rules hold.
 
-const trim = (path) => path.replace(/[\\/]+$/, "").toLowerCase();
-const parent = (path) => trim(path).replace(/[\\/][^\\/]*$/, "");
+import { isUnixPath, splitLast } from "./paths.js";
+
+// Unix paths keep their case, and only `/` separates their folders.
+const trim = (path) => (isUnixPath(path) ? path.replace(/\/+$/, "") : path.replace(/[\\/]+$/, "").toLowerCase());
+const parent = (path) => (isUnixPath(path) ? trim(path).replace(/\/[^/]*$/, "") : trim(path).replace(/[\\/][^\\/]*$/, ""));
 
 /**
  * What dropping `sources` on the folder (or archive) `dest` does: copy, or move with Shift. Files
@@ -17,7 +20,7 @@ export function dropPlan({ sources, dest, shift = false, ctrl = false, copy = tr
   if (!dest) return none;
   const to = trim(dest);
   // A folder can't go into itself or below itself.
-  if (sources.some((s) => to === trim(s) || to.startsWith(`${trim(s)}\\`))) return none;
+  if (sources.some((s) => to === trim(s) || to.startsWith(trim(s) + (isUnixPath(s) ? "/" : "\\")))) return none;
   const rest = sources.filter((s) => parent(s) !== to);
   if (!rest.length) return none;
   const wanted = shift && !ctrl ? "move" : "copy";
@@ -27,6 +30,12 @@ export function dropPlan({ sources, dest, shift = false, ctrl = false, copy = tr
 
 /** The folder all of `paths` lie in, or the longest one they share ("" when there is none). */
 export function sharedFolder(paths) {
+  if (paths.length && paths.every(isUnixPath)) {
+    const dirs = paths.map((p) => splitLast(p)[0].split("/").filter(Boolean));
+    let n = 0;
+    while (n < dirs[0].length && dirs.every((x) => x[n] === dirs[0][n])) n++;
+    return `/${dirs[0].slice(0, n).join("/")}`;
+  }
   const parts = paths.map((p) => p.replace(/[\\/]+$/, "").split("\\").slice(0, -1));
   if (!parts.length) return "";
   let n = 0;

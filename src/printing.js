@@ -13,12 +13,13 @@ export const MAX_ROWS = 50_000;
 /**
  * Search hits below a folder as sections, one per folder, in the order of their paths:
  * [{ folder: "" | "src\\img", items }]. Each item gets its own name back (hits carry the path).
+ * `sep`: what stands between the folders of a hit's path (`/` below a Unix folder).
  */
-export function sections(hits) {
+export function sections(hits, sep = "\\") {
   const map = new Map();
   for (const hit of hits) {
     const rel = hit.rel;
-    const cut = rel.lastIndexOf("\\");
+    const cut = rel.lastIndexOf(sep);
     const folder = cut < 0 ? "" : rel.slice(0, cut);
     const own = rel.slice(cut + 1);
     const ext = hit.isDir ? "" : hit.ext;
@@ -26,7 +27,7 @@ export function sections(hits) {
     if (!map.has(folder)) map.set(folder, []);
     map.get(folder).push(item);
   }
-  const key = (s) => s.toLowerCase().split("\\");
+  const key = (s) => s.toLowerCase().split(sep);
   return [...map].map(([folder, items]) => ({ folder, items })).sort((a, b) => {
     const [x, y] = [key(a.folder), key(b.folder)];
     for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
@@ -132,14 +133,15 @@ export function createPrinting(app) {
       prog.close();
     }
     if (!app.settings.showHidden) hits = hits.filter((h) => !h.hidden && !h.system);
-    if (marked.length) hits = hits.filter((h) => marked.some((m) => h.rel.toLowerCase() === m || h.rel.toLowerCase().startsWith(`${m}\\`)));
+    const sep = root.startsWith("/") ? "/" : "\\";
+    if (marked.length) hits = hits.filter((h) => marked.some((m) => h.rel.toLowerCase() === m || h.rel.toLowerCase().startsWith(m + sep)));
     if (!hits.length) return flash(p, "Nothing to print here");
     const cut = hits.length > MAX_ROWS;
     hits = hits.slice(0, MAX_ROWS);
     const parts = [];
-    for (const { folder, items } of sections(hits)) {
+    for (const { folder, items } of sections(hits, sep)) {
       const sorted = app.sortItems(items);
-      parts.push({ title: folder ? `${root.replace(/\\$/, "")}\\${folder}` : root, ...app.plainTable(sorted), footer: total(sorted) });
+      parts.push({ title: folder ? `${root.replace(/[\\/]$/, "")}${sep}${folder}` : root, ...app.plainTable(sorted), footer: total(sorted) });
     }
     parts.push({ title: "In all", footer: total(hits), note: cut ? `Only the first ${numFmt.format(MAX_ROWS)} entries are printed.` : "" });
     return printed(p, printSheet(`${root} with subfolders`, parts));

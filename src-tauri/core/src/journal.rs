@@ -334,7 +334,7 @@ impl Recorder {
         let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let kept = hold.dir.join(format!("{:04}_{name}", hold.seq));
         // The same drive: a rename. Another drive: a copy, and the write then replaces the file.
-        let done = fs::rename(target, &kept).or_else(|_| fs::copy(target, &kept).map(|_| ()));
+        let done = fs::rename(target, &kept).or_else(|_| crate::op_extra::copy_with_date(target, &kept).map(|_| ()));
         match done {
             Ok(()) => {
                 hold.used += size;
@@ -349,7 +349,7 @@ impl Recorder {
         if let Replaced::Held(kept) = replaced {
             if fs::symlink_metadata(target).is_ok() {
                 let _ = fs::remove_file(&kept); // it was copied, and the file is still there
-            } else if fs::rename(&kept, target).is_err() && fs::copy(&kept, target).is_ok() {
+            } else if fs::rename(&kept, target).is_err() && crate::op_extra::copy_with_date(&kept, target).is_ok() {
                 let _ = fs::remove_file(&kept);
             }
         }
@@ -791,7 +791,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         }
         Ok(())
     } else {
-        fs::copy(from, to).map(|_| ())
+        crate::op_extra::copy_with_date(from, to).map(|_| ())
     }
 }
 

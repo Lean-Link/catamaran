@@ -92,8 +92,17 @@ const lines = [
   "",
   "- **PDF.js** (Mozilla, Apache-2.0), with its JBIG2 and OpenJPEG decoders: `src/vendor/pdfjs/`,",
   "  where its `LICENSE` files are. It draws PDF pages in the review panel.",
-  "- **Microsoft Edge WebView2**: the installer may download Microsoft's WebView2 runtime, which is",
-  "  under Microsoft's own terms. It is not part of this source.",
+  ...(target.includes("linux")
+    ? [
+        "- **GTK 3, WebKitGTK 4.1 and the libraries they need**: the .deb package uses the ones of your",
+        "  system. The AppImage carries copies taken from Ubuntu 22.04, each under its own licence (most",
+        "  under the LGPL); their sources are at https://packages.ubuntu.com. They are not part of this",
+        "  source.",
+      ]
+    : [
+        "- **Microsoft Edge WebView2**: the installer may download Microsoft's WebView2 runtime, which is",
+        "  under Microsoft's own terms. It is not part of this source.",
+      ]),
   "",
   "## Licences in use",
   "",
@@ -129,7 +138,7 @@ const result = lines.join("\n");
 
 // What needs a person's look: no licence stated, or a licence in it that isn't on this list
 // (permissive ones, and MPL-2.0, which only asks that changes to its own files stay open).
-const EASY = new Set(["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "Unlicense", "BSL-1.0", "MPL-2.0", "bzip2-1.0.6"]);
+const EASY = new Set(["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "Unlicense", "BSL-1.0", "MPL-2.0", "bzip2-1.0.6", "Apache-2.0 WITH LLVM-exception"]);
 const look = crates.filter((p) => !p.license || !p.license.split(/\s+(?:OR|AND)\s+|\s*\/\s*|[()]/i).filter(Boolean).every((id) => EASY.has(id.trim())));
 
 console.log(`${crates.length} crates for ${target}; ${byText.size} different licence texts; ${without.length} crates without a text in their package.`);

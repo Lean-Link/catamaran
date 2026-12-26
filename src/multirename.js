@@ -132,7 +132,7 @@ export function openMultiRename({ call, items, onDone }) {
       // Two items may not end up with the same name in the same folder.
       const seen = new Map();
       for (const p of out) {
-        const key = `${p.it.dir}\\${p.to}`.toLowerCase();
+        const key = p.it.dir.startsWith("/") ? `${p.it.dir}/${p.to}` : `${p.it.dir}\\${p.to}`.toLowerCase();
         if (seen.has(key) && !p.problem) p.problem = "same new name as another item";
         seen.set(key, p);
       }
@@ -158,7 +158,10 @@ export function openMultiRename({ call, items, onDone }) {
     // ---------- Renaming ----------
 
     let done = []; // [{ path (new full path), old }] for Undo
-    const joinDir = (dir, name) => (dir.endsWith("\\") ? dir + name : `${dir}\\${name}`);
+    const joinDir = (dir, name) => {
+      const sep = dir.startsWith("/") ? "/" : "\\";
+      return dir.endsWith(sep) ? dir + name : dir + sep + name;
+    };
 
     /**
      * Renames in two steps when needed: an item whose new name is another item's old name (a↔b,

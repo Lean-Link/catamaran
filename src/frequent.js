@@ -5,7 +5,8 @@
 const HALF_LIFE = 14 * 24 * 3600 * 1000; // ms after which a visit counts half
 const KEEP = 200; // folders remembered, more than any list shows
 
-const key = (path) => path.replace(/\\+$/, "").toLowerCase();
+// Windows paths in lower case; Unix paths as written (their case counts), without a `/` at the end.
+const key = (path) => (path.startsWith("/") ? path.replace(/\/+$/, "") || "/" : path.replace(/\\+$/, "").toLowerCase());
 const score = (e, now) => e.n * 0.5 ** (Math.max(0, now - e.last) / HALF_LIFE);
 
 /** Only what a settings file may hold. */

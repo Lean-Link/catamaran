@@ -31,6 +31,10 @@ import { fitZoom, hexByte, hexRange, hexText, lineRange, ordered, pieces, wordAt
 import { createMenuBar } from "./menu.js";
 import { showPopup } from "./popup.js";
 import { MAX_LINES, printNow, printSheet, readText } from "./printing.js";
+import { platformOf, unavailableCommands } from "./platform.js";
+
+/** Off Windows: why mode 8 (Explorer's preview) can't be chosen. */
+const NO_PREVIEW = unavailableCommands(platformOf(navigator.userAgent)).explorerpreview;
 
 const MODE_NAMES = { 1: "Text", 2: "Binary", 3: "Hex", 4: "Image", 5: "HTML", 6: "Unicode", 7: "UTF-8", 8: "Preview" };
 const MODES = Object.keys(MODE_NAMES).map(Number);
@@ -236,6 +240,7 @@ export function createLister({ call, listen, file, navigate, onClose, onTitle, v
 
     function setMode(m, fresh = false) {
       if (!info) return;
+      if (m === 8 && NO_PREVIEW) return flashMeta(NO_PREVIEW);
       if (m !== mode) sel = null; // places are counted differently in each mode
       mode = m;
       modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === m)));
@@ -600,7 +605,7 @@ export function createLister({ call, listen, file, navigate, onClose, onTitle, v
         ] },
         { label: "View", mnemonic: "V", items: [
           modeItem(1, "Text"), modeItem(2, "Binary (80 bytes a line)"), modeItem(3, "Hex"), modeItem(4, "Image"),
-          modeItem(5, "Web page, without scripts"), modeItem(6, "Text as Unicode (UTF-16)"), modeItem(7, "Text as UTF-8"), modeItem(8, "Explorer's preview"),
+          modeItem(5, "Web page, without scripts"), modeItem(6, "Text as Unicode (UTF-16)"), modeItem(7, "Text as UTF-8"), NO_PREVIEW ? { label: "Explorer's preview", key: "8", title: NO_PREVIEW } : modeItem(8, "Explorer's preview"),
           "-",
           item("Wrap long lines", "W", () => toggleWrap(), { checked: () => wrap, enabled: () => !!info && isText() }),
           "-",

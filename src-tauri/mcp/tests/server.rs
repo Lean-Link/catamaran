@@ -526,7 +526,9 @@ async fn a_cancelled_copy_stops_and_keeps_its_partial_summary() {
     use rmcp::service::PeerRequestOptions;
 
     let s = Scratch::new();
-    const FILES: usize = 2000;
+    // Enough files that the copy still runs when the cancel arrives. Linux copies 2000 small
+    // files in less than the 100 ms before the first progress report.
+    const FILES: usize = if cfg!(windows) { 2000 } else { 20_000 };
     let block = vec![b'x'; 16 * 1024];
     std::fs::create_dir_all(s.root.join("big")).unwrap();
     for i in 0..FILES {
@@ -547,7 +549,13 @@ async fn a_cancelled_copy_stops_and_keeps_its_partial_summary() {
     let handle = client.peer().send_cancellable_request(request, PeerRequestOptions::no_options()).await.unwrap();
 
     // Progress arrives while it runs (at most every 100 ms).
-    let first = tokio::time::timeout(std::time::Duration::from_secs(60), progress.recv()).await.expect("no progress within 60 s").unwrap();
+    let first = match tokio::time::timeout(std::time::Duration::from_secs(60), progress.recv()).await {
+        Ok(first) => first.unwrap(),
+        Err(_) => {
+            let r = client.call_tool(CallToolRequestParams::new("operation_status")).await.unwrap();
+            panic!("no progress within 60 s; the operation's state: {:?}", r.structured_content);
+        }
+    };
     assert!(first.message.unwrap_or_default().contains("files"));
 
     // A second operation that changes files waits its turn: busy.

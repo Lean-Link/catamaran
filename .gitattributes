@@ -1,6 +1,9 @@
 # Vendored code is kept byte for byte (tests/review-pdf.test.mjs checks its hashes).
 src/vendor/** -text
 
+# Shell scripts run on Linux (scripts/linux-smoke.sh): Unix line ends on every system.
+*.sh text eol=lf
+
 # Working notes for the people and AI chats that build Catamaran: kept in this repository, left
 # out of what is published (`git archive` skips them; see CONTRIBUTING.md, "Publishing").
 /CLAUDE.md export-ignore

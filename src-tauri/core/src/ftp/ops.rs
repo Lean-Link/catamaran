@@ -604,9 +604,11 @@ mod tests {
     fn names_from_a_server_stay_inside_the_folder() {
         assert_eq!(local_name("a:b?.txt").unwrap(), "a_b_.txt");
         assert_eq!(local_name("..\\x").unwrap(), ".._x");
-        for bad in ["..", ".", "", "..."] {
+        for bad in ["..", ".", ""] {
             assert!(local_name(bad).is_err(), "{bad}");
         }
+        // Windows drops dots and spaces at a name's end, which leaves nothing of this one.
+        assert_eq!(local_name("...").is_err(), cfg!(windows));
     }
 
     #[test]

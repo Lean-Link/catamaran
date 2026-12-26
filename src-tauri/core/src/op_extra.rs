@@ -66,6 +66,46 @@ fn is_hidden(_meta: &fs::Metadata) -> bool {
     false
 }
 
+/// Copies a file with its modified date. Windows' own copy keeps the date. Elsewhere `fs::copy`
+/// keeps the permissions only, and a copy dated "now" would look newer than its original to
+/// Synchronize Dirs and to "overwrite older".
+pub fn copy_with_date(src: &Path, target: &Path) -> io::Result<u64> {
+    let bytes = fs::copy(src, target)?;
+    #[cfg(unix)]
+    if let Ok(when) = fs::metadata(src).and_then(|m| m.modified()) {
+        let _ = set_modified(target, when);
+    }
+    Ok(bytes)
+}
+
+/// Sets a file's or a folder's modified date by its path. On Unix the owner may do that to a
+/// read-only file and to a folder, and neither can be opened for writing there.
+#[cfg(unix)]
+pub fn set_modified(path: &Path, when: std::time::SystemTime) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    // Whole seconds and the part of a second after them, also for a moment before 1970.
+    let (secs, nanos) = match when.duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => (d.as_secs() as i64, d.subsec_nanos() as i64),
+        Err(e) => {
+            let d = e.duration();
+            match d.subsec_nanos() {
+                0 => (-(d.as_secs() as i64), 0),
+                n => (-(d.as_secs() as i64) - 1, 1_000_000_000 - n as i64),
+            }
+        }
+    };
+    // [last read, modified]; the first is left as it is.
+    let mut times: [libc::timespec; 2] = unsafe { std::mem::zeroed() };
+    times[0].tv_nsec = libc::UTIME_OMIT as _;
+    times[1].tv_sec = secs as _;
+    times[1].tv_nsec = nanos as _;
+    match unsafe { libc::utimensat(libc::AT_FDCWD, name.as_ptr(), times.as_ptr(), 0) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 /// Gives `target` the modified date of `from` (a folder's metadata read before copying).
 pub fn keep_folder_date(target: &Path, from: &fs::Metadata) -> io::Result<()> {
     let mut options = fs::OpenOptions::new();

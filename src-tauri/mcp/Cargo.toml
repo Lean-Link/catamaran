@@ -1,6 +1,6 @@
 [package]
 name = "catamaran-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "MCP server for Catamaran: find things, change options, layout and shortcuts, open folders and run commands, and file tools inside allowed folders (docs/mcp-server-design.md)"
 license = "MIT OR Apache-2.0"
 authors = ["Lean-Link and the Catamaran contributors"]

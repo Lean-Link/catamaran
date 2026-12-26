@@ -26,7 +26,11 @@ export function visibleRows(root) {
   return rows;
 }
 
-const bare = (path) => path.toLowerCase().replace(/\\+$/, "");
+// A folder as a key: Windows paths in lower case; Unix paths as written (the root is the empty text).
+const unix = (path) => path.startsWith("/");
+const bare = (path) => (unix(path) ? path.replace(/\/+$/, "") : path.toLowerCase().replace(/\\+$/, ""));
+/** `path` lies below the folder `above` (both as `bare` gives them). */
+const below = (path, above, sep) => path.startsWith(above + sep);
 
 /**
  * Child nodes of `node` for a folder listing. Nodes that were there keep what is open below them.
@@ -34,7 +38,8 @@ const bare = (path) => path.toLowerCase().replace(/\\+$/, "");
  */
 export function kidsFrom(node, entries, hidden) {
   const had = new Map((node.kids ?? []).map((k) => [k.name, k]));
-  const sep = node.path.endsWith("\\") ? "" : "\\";
+  const mark = unix(node.path) ? "/" : "\\";
+  const sep = node.path.endsWith(mark) ? "" : mark;
   const kids = entries.filter((e) => e.isDir && (hidden || (!e.hidden && !e.system)))
     .map((e) => had.get(e.name) ?? { path: node.path + sep + e.name, name: e.name, depth: node.depth + 1, open: false, kids: null, link: e.kind === "link" });
   return node.kids && kids.length === node.kids.length && kids.every((k, i) => k === node.kids[i]) ? node.kids : kids;
@@ -53,7 +58,8 @@ export function createTree({ call, root, current, showHidden = () => false, onPi
   const body = el("div", { className: "vbody", role: "presentation" });
   const box = el("div", { className: "tree", tabIndex: 0, role: "tree" }, body);
   box.setAttribute("aria-label", "Folders");
-  const rootNode = { path: root, name: root.replace(/\\$/, ""), depth: 0, open: false, kids: null };
+  const rootNode = { path: root, name: unix(root) ? root : root.replace(/\\$/, ""), depth: 0, open: false, kids: null };
+  const SEP = unix(root) ? "/" : "\\";
   let rows = [rootNode]; // visible nodes in order
   let drawn = new Map(); // index -> row element
   let cursor = 0;
@@ -114,7 +120,7 @@ export function createTree({ call, root, current, showHidden = () => false, onPi
     rows = visibleRows(rootNode);
     let at = rows.indexOf(node);
     // Its folder was closed or is gone: the nearest one above it that still shows.
-    if (at === -1) at = Math.max(0, rows.findLastIndex((r) => bare(node.path).startsWith(`${bare(r.path)}\\`)));
+    if (at === -1) at = Math.max(0, rows.findLastIndex((r) => below(bare(node.path), bare(r.path), SEP)));
     cursor = at;
     rowH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--row-h")) || 17;
     body.style.height = `${rows.length * rowH}px`;
@@ -168,7 +174,7 @@ export function createTree({ call, root, current, showHidden = () => false, onPi
     while (bare(node.path) !== lower) {
       const kids = await children(node);
       if (mine !== seek) return;
-      const next = kids.find((k) => lower === bare(k.path) || lower.startsWith(`${bare(k.path)}\\`));
+      const next = kids.find((k) => lower === bare(k.path) || below(lower, bare(k.path), SEP));
       if (!next) break;
       node.open = true;
       node = next;
@@ -181,7 +187,7 @@ export function createTree({ call, root, current, showHidden = () => false, onPi
   function learn(path, entries) {
     const lower = bare(path);
     let node = rootNode;
-    while (node && bare(node.path) !== lower) node = node.kids?.find((k) => lower === bare(k.path) || lower.startsWith(`${bare(k.path)}\\`));
+    while (node && bare(node.path) !== lower) node = node.kids?.find((k) => lower === bare(k.path) || below(lower, bare(k.path), SEP));
     if (!node) return;
     const kids = kidsFrom(node, entries, showHidden());
     if (kids === node.kids) return;

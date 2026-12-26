@@ -314,10 +314,12 @@ mod tests {
 
     #[test]
     fn only_program_like_files_get_their_own_icon() {
-        assert!(own_icon_path("C:\\Windows\\notepad.exe"));
-        assert!(own_icon_path("C:\\x\\Link.LNK"));
-        for no in ["notepad.exe", "C:\\x\\a.txt", "C:\\x\\noext", "C:\\x\\a.exe.txt"] {
-            assert!(!own_icon_path(no), "{no}");
+        // Full paths on this system: a path with a drive letter is not one off Windows.
+        let at = |name: &str| if cfg!(windows) { format!("C:\\x\\{name}") } else { format!("/x/{name}") };
+        assert!(own_icon_path(&at("notepad.exe")));
+        assert!(own_icon_path(&at("Link.LNK")));
+        for no in ["notepad.exe".to_string(), at("a.txt"), at("noext"), at("a.exe.txt")] {
+            assert!(!own_icon_path(&no), "{no}");
         }
     }
 

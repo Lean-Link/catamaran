@@ -825,7 +825,7 @@ fn copy_file_to(src: &Path, target: &Path, job: &mut Job, remove_source: bool) {
     job.tick(src);
     // A file that is replaced goes to the journal's holding folder first.
     let replaced = job.journal.before_write(target);
-    match fs::copy(src, target) {
+    match op_extra::copy_with_date(src, target) {
         Ok(bytes) => {
             if job.extra.verify && !verified(src, target, job) {
                 job.journal.created(target, replaced);

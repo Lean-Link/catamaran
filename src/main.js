@@ -66,14 +66,16 @@ import { openTcImport } from "./tcimportdialog.js";
 import { chipText, chipTitle, cleanShare } from "./share-text.js";
 import { openShare } from "./sharedialog.js";
 import { resultText } from "./plan-text.js";
-import { driveText, joinPath, parentDir, resolvePath as resolveTyped, samePath, volumeRootOf } from "./paths.js";
-import { attrText, contextMenuItems, platformOf, propertyLines, unavailableOptions } from "./platform.js";
+import { driveText, isUnixPath, joinPath, lastName, parentDir, resolvePath as resolveTyped, samePath, splitLast, volumeRootOf } from "./paths.js";
+import { attrText, contextMenuItems, platformOf, propertyLines, unavailableCommands, unavailableOptions } from "./platform.js";
 
 // Outside Tauri (plain browser) or with ?demo, use fake data so the layout can be styled without the backend.
 const DEMO = !window.__TAURI__ || new URLSearchParams(location.search).has("demo");
 const call = DEMO ? demoInvoke : window.__TAURI__.core.invoke;
 /** "windows", "macos" or "linux" (platform.js); the demo can pretend with `?platform=linux`. */
 const PLATFORM = platformOf(navigator.userAgent, DEMO ? new URLSearchParams(location.search).get("platform") : null);
+/** What only Windows can do, by command id, with the reason (platform.js). Empty on Windows. */
+const NOT_HERE = unavailableCommands(PLATFORM);
 const listen = DEMO ? demoListen : window.__TAURI__.event.listen;
 
 /** Date order and separator from the Windows short-date pattern (read at start); dd/mm/yyyy if unreadable. */
@@ -436,6 +438,7 @@ function createPanel(side) {
     updateStatus(p);
   });
   root.querySelector(".go-root").addEventListener("click", () => goRoot(p));
+  if (PLATFORM !== "windows") root.querySelector(".go-root").textContent = "/"; // the root's own name there
   root.querySelector(".go-up").addEventListener("click", () => goUp(p));
   // Path header: a click on a parent folder's part (breadcrumb) opens that folder and leaves the
   // keys on the file list; a click on the current folder's name, the mask (`\*.*`) or the empty
@@ -598,12 +601,13 @@ async function readFolder(path, sort) {
     const { file, inner } = at;
     const res = await archives.passwords.run(file, (password) => call("list_archive", { archive: file, inner, sort, password }));
     if (!res) throw new Error(`${file} needs a password`);
-    const winInner = inner.replace(/\//g, "\\");
-    const cut = winInner.lastIndexOf("\\");
-    const parent = !inner ? parentDir(file) : cut === -1 ? file : `${file}\\${winInner.slice(0, cut)}`;
+    const sep = isUnixPath(file) ? "/" : "\\";
+    const winInner = inner.replace(/\//g, sep);
+    const cut = winInner.lastIndexOf(sep);
+    const parent = !inner ? parentDir(file) : cut === -1 ? file : `${file}${sep}${winInner.slice(0, cut)}`;
     // Zip times are wall-clock times without a zone (sent as if UTC): show them as written.
     const entries = res.entries.map((e) => ({ ...e, modified: e.modified == null ? null : wallClock(e.modified) }));
-    return { listing: { path: inner ? `${file}\\${winInner}` : file, parent, entries }, arc: { file, inner, fixed: res.fixed ?? null } };
+    return { listing: { path: inner ? `${file}${sep}${winInner}` : file, parent, entries }, arc: { file, inner, fixed: res.fixed ?? null } };
   }
 }
 
@@ -1660,7 +1664,7 @@ const offDisk = (path) => isPlace(path) || isFtp(path);
 /** Whether panel `p` shows something other than a folder on disk (or a result list). */
 const noDisk = (p) => !!p.arc || (!p.feed && offDisk(p.path));
 /** The last folder on disk that `p` showed, else the first drive. */
-const lastRealDir = (p) => p.back.findLast((path) => !offDisk(path)) ?? drives[0]?.root ?? "C:\\";
+const lastRealDir = (p) => p.back.findLast((path) => !offDisk(path)) ?? drives[0]?.root ?? (PLATFORM === "windows" ? "C:\\" : "/");
 /** Where files from `p` go by default: the folder of the other panel, if it shows one. */
 const destDirOf = (p, o) => (o.feed || noDisk(o) ? realDir(p) : o.path);
 
@@ -1676,7 +1680,7 @@ async function updateDriveInfo(p) {
     if (token !== p.spaceToken) return;
     const k = (n) => numFmt.format(Math.floor(n / 1024));
     // The label keeps its own case, as the original shows it (`[Windows-SSD]`).
-    p.driveInfoEl.textContent = `[${s.label}]  ${k(s.free)} k of ${k(s.total)} k free`;
+    p.driveInfoEl.textContent = `[${s.label || "_none_"}]  ${k(s.free)} k of ${k(s.total)} k free`;
     p.driveInfoEl.title = `${s.root}: ${fmtBytes(s.free)} free of ${fmtBytes(s.total)}`;
   } catch {
     if (token === p.spaceToken) p.driveInfoEl.textContent = "";
@@ -1958,7 +1962,7 @@ function editPath(p) {
 /** Goes where a path typed into the path header points (relative paths start at `base`). */
 async function goToTyped(p, text, base) {
   const target = resolvePath(base, text.replace(/^"(.*)"$/, "$1"));
-  const name = target.slice(target.replace(/[\\/]+$/, "").lastIndexOf("\\") + 1);
+  const name = lastName(target);
   if (/[*?]/.test(name)) {
     if (await load(p, parentDir(target))) setMask(p, name);
     return;
@@ -2308,7 +2312,7 @@ async function editComment(p = active()) {
   // Result lists keep the path below their start folder in the name.
   const full = it.path ?? joinPath(p.feed ? p.feed.root : p.path, fullName(it));
   const dir = parentDir(full);
-  const name = full.slice(full.lastIndexOf("\\") + 1);
+  const name = lastName(full);
   let current = "";
   try {
     current = commentMap(await call("read_comments", { dir })).get(name.toLowerCase()) ?? "";
@@ -2802,7 +2806,7 @@ function followSearchWindows() {
 
 /** Search > Go to file: the hit's folder in the panel, cursor on the hit. */
 async function goToHit(p, hit) {
-  const name = hit.path.slice(hit.path.replace(/[\\/]+$/, "").lastIndexOf("\\") + 1);
+  const name = lastName(hit.path);
   if (await load(p, parentDir(hit.path), { select: name })) activate(p.side);
 }
 
@@ -2941,7 +2945,7 @@ async function multiRename() {
   const items = list.map((it) => {
     const parts = it.name.split(/[\\/]/); // a result list keeps the path below its folder in the name
     const name = parts.pop();
-    return { dir: parts.length ? joinPath(p.path, parts.join("\\")) : p.path, name, ext: it.ext, isDir: it.isDir, modified: it.modified };
+    return { dir: parts.length ? joinPath(p.path, parts.join(isUnixPath(p.path) ? "/" : "\\")) : p.path, name, ext: it.ext, isDir: it.isDir, modified: it.modified };
   });
   // Comments go along with renamed items (Options > Operation), as with F6.
   const callWithComments = (cmd, args) => call(cmd, cmd === "rename_entry" ? { ...args, comments: settings.operation.copyComments } : args);
@@ -3175,6 +3179,11 @@ const COMMANDS = {
   savesettings: ["Save settings", "", () => saveSettingsNow()],
   quit: ["Quit", "Alt+F4", () => quit()],
 };
+// Off Windows, a command that needs Windows says so, from wherever it is called (a key, a
+// button, the palette, a menu of the user's own).
+for (const [id, reason] of Object.entries(NOT_HERE)) {
+  if (COMMANDS[id]) COMMANDS[id] = [COMMANDS[id][0], COMMANDS[id][1], () => flash(active(), reason, true)];
+}
 
 function buildBar(container, ids) {
   container.replaceChildren(...ids.map((id) => {
@@ -3797,10 +3806,7 @@ async function transfer(mode, copyAs = false, given = null) {
       return archives.copyInto(src, items, into, mode === "move", note);
     }
     if (items.length === 1 && !samePath(target, to) && kind !== "dir") {
-      const cut = target.replace(/[\\/]+$/, "").lastIndexOf("\\");
-      destDir = target.slice(0, cut);
-      if (/^[a-z]:$/i.test(destDir)) destDir += "\\";
-      targetName = target.slice(cut + 1);
+      [destDir, targetName] = splitLast(target);
     } else {
       destDir = target;
     }
@@ -3869,7 +3875,7 @@ async function outsideFiles(paths, folders = null) {
 }
 
 const dragDrop = createDragDrop({
-  call, listen, native: !DEMO, panels, flash, parentDir,
+  call, listen, native: !DEMO && PLATFORM === "windows", panels, flash, parentDir,
   activate: (p) => activate(p.side),
   pathOf: (p, it) => itemFullPath(p, it),
   isArchive: (it) => settings.packer.archivesAsFolders && isArchiveName(fullName(it)),
@@ -3885,6 +3891,7 @@ const dragDrop = createDragDrop({
 // ---------- Files on the Windows clipboard (Ctrl+C, Ctrl+X, Ctrl+V), shared with Explorer ----------
 
 async function clipFiles(p, cut) {
+  if (NOT_HERE.clipcopy) return flash(p, NOT_HERE.clipcopy, true);
   const items = targets(p);
   if (!items.length) return flash(p, "Put the cursor on a file or folder first");
   if (noDisk(p)) return flash(p, "To take files out of an archive or off a server, copy them (F5) to a folder first", true);
@@ -3897,6 +3904,7 @@ async function clipFiles(p, cut) {
 }
 
 async function pasteFiles(p) {
+  if (NOT_HERE.clippaste) return flash(p, NOT_HERE.clippaste, true);
   let got;
   try {
     got = await call("clipboard_files");
@@ -4852,6 +4860,8 @@ function menuSpec() {
   const P = active;
   const on = (label, key, run, extra = {}) => ({ label, key, run, ...extra });
   const off = (label, key = "", extra = {}) => ({ label, key, ...extra });
+  // An item that needs Windows: elsewhere it is greyed out, with the reason as its tooltip.
+  const win = (id, item) => (NOT_HERE[id] ? off(item.label, item.key, { mnemonic: item.mnemonic, title: NOT_HERE[id] }) : item);
   const sortItem = (label, key, by) => on(label, key, () => setSort(P(), by), { checked: () => P().sort.by === by });
   return [
     { label: "Files", mnemonic: "F", items: [
@@ -4859,7 +4869,7 @@ function menuSpec() {
       // Access letters as in TC's Files menu. (TC gives Properties the "." of its "...": our label
       // ends in "…", so Properties keeps P, shared with Pack.)
       on("Test Archive(s)", "Alt+Shift+F9", archives.test, { mnemonic: "i" }),
-      on("Compare By Content…", "", compareByContent, { mnemonic: "y" }), on("Associate With…", "", associateWith),
+      on("Compare By Content…", "", compareByContent, { mnemonic: "y" }), win("associate", on("Associate With…", "", associateWith)),
       on("Internal Associations…", "", internalAssociations, { mnemonic: "l" }), on("Properties…", "Alt+Enter", () => showProperties()),
       on("Calculate Occupied Space…", "", calcSpace, { mnemonic: "O" }),
       on("Multi-Rename Tool…", "Ctrl+M", multiRename, { mnemonic: "R" }),
@@ -4899,7 +4909,7 @@ function menuSpec() {
       on("CD Tree…", "Alt+F10", cdTree),
       on("Search…", "Alt+F7", openSearchDialog),
       on("Search in Separate Process…", "Alt+Shift+F7", openSearchWindow),
-      on("Volume Label…", "", volumeLabel),
+      win("volumelabel", on("Volume Label…", "", volumeLabel)),
       on("System Information…", "", systemInfo),
       on("Synchronize Dirs…", "", syncDirs),
       on("Directory Hotlist", "Ctrl+D", () => showHotlist(P())),
@@ -4923,9 +4933,10 @@ function menuSpec() {
       ] },
     ] },
     { label: "Net", mnemonic: "N", items: [
-      on("Network Connections…", "", () => netDialog("net_connect_dialog")), on("Disconnect Network Drives…", "", () => netDialog("net_disconnect_dialog")),
-      on("Share Current Directory…", "", shareFolder), on("Unshare Directory…", "", unshareFolder),
-      on("Show Admin Shares", "", toggleAdminShares, { checked: () => settings.network.adminShares }),
+      win("netconnect", on("Network Connections…", "", () => netDialog("net_connect_dialog"))),
+      win("netdisconnect", on("Disconnect Network Drives…", "", () => netDialog("net_disconnect_dialog"))),
+      win("netshare", on("Share Current Directory…", "", shareFolder)), win("netunshare", on("Unshare Directory…", "", unshareFolder)),
+      win("adminshares", on("Show Admin Shares", "", toggleAdminShares, { checked: () => settings.network.adminShares })),
       on("Share with Phone…", "", () => showPhoneShare()),
       "-",
       on("FTP Connect…", "Ctrl+F", ftp.connectDialog), on("FTP New Connection…", "Ctrl+N", ftp.quickDialog), on("FTP Disconnect", "Ctrl+Shift+F", ftp.disconnect),
@@ -5574,7 +5585,8 @@ function fillDrives() {
     const servers = [...ftp.names().map((name) => new Option(`[-ftp-] ${name}`, ftpPath(name))), ...ftp.places().map((name) => new Option(`[-\\\\\\-] ${name.slice(1)}`, ftpPath(name)))];
     // At the end, as in the original: Computer, Docs, Net.
     p.driveSel.replaceChildren(...options, ...servers, places,
-      new Option("[-+-] Computer", COMPUTER), new Option("[-*-] Docs", "special:documents"), new Option("[-\\-] Net", NET));
+      new Option("[-+-] Computer", COMPUTER), new Option("[-*-] Docs", "special:documents"),
+      ...(NOT_HERE.net ? [] : [new Option("[-\\-] Net", NET)])); // the list of computers comes from Windows
     if (p.path) syncDrive(p);
   }
 }

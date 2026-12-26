@@ -144,9 +144,28 @@ pub fn hash_file(path: &Path, algo: Algo, job: &mut Job) -> io::Result<Option<St
     Ok(Some(hasher.finish()))
 }
 
-/// Every file at or below `path`, with its name relative to `base` (`\` between folders).
+/// What ends a line of a checksum file made here. Windows' tools write `\r\n`; `sha256sum -c`
+/// and its kin take a `\r` for a part of the file's name.
+const LINE_END: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+/// A name from a checksum file with this system's separator between folders, so that a file made
+/// on the other kind of system can be checked here. (On Unix a `\` that is part of a name is
+/// taken for a separator too: such a file is then reported as not found.)
+fn local_name(name: &str) -> String {
+    if cfg!(windows) {
+        name.replace('/', "\\")
+    } else {
+        name.replace('\\', "/")
+    }
+}
+
+/// Every file at or below `path`, with its name relative to `base` (this system's separator
+/// between folders: `\` on Windows as Total Commander writes it, `/` elsewhere as `sha256sum` does).
 fn files_below(path: &Path, base: &Path, out: &mut Vec<(PathBuf, String)>, job: &mut Job) {
-    let rel = |p: &Path| p.strip_prefix(base).unwrap_or(p).to_string_lossy().replace('/', "\\");
+    let rel = |p: &Path| {
+        let name = p.strip_prefix(base).unwrap_or(p).to_string_lossy().into_owned();
+        if cfg!(windows) { name.replace('/', "\\") } else { name }
+    };
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => {
             for entry in walkdir::WalkDir::new(path).follow_links(false).sort_by_file_name() {
@@ -235,18 +254,19 @@ fn line(algo: Algo, sum: &str, name: &str) -> String {
     }
 }
 
-/// Writes the lines with Windows line ends, asking first if the file is there already.
+/// Writes the lines with this system's line ends, asking first if the file is there already.
 fn write_sum_file(into: &Path, algo: Algo, lines: &[String], job: &mut Job) {
     let crate::file_ops::Decision::Write(target) = job.resolve(&into.display().to_string(), 0, None, into) else {
         return;
     };
     let mut text = String::new();
     if algo == Algo::Crc32 {
-        text.push_str("; Made by Catamaran\r\n");
+        text.push_str("; Made by Catamaran");
+        text.push_str(LINE_END);
     }
     for l in lines {
         text.push_str(l);
-        text.push_str("\r\n");
+        text.push_str(LINE_END);
     }
     if let Err(e) = File::create(&target).and_then(|mut f| f.write_all(text.as_bytes())) {
         job.summary.fail(&target, &e);
@@ -291,7 +311,7 @@ fn by_len(len: usize) -> Option<Algo> {
 fn parse_line(l: &str, algo: Option<Algo>) -> Option<Expected> {
     let make = |name: &str, sum: &str, a: Algo| {
         (is_hex(sum) && sum.len() == a.hex_len() && !name.is_empty())
-            .then(|| Expected { name: name.replace('/', "\\"), algo: a, sum: sum.to_ascii_lowercase() })
+            .then(|| Expected { name: local_name(name), algo: a, sum: sum.to_ascii_lowercase() })
     };
     // BSD form: SHA256 (name) = hex
     if let (Some(open), Some(eq)) = (l.find(" ("), l.rfind(") = ")) {
@@ -435,7 +455,10 @@ mod tests {
         let (v, bad) = parse_sum_file(&format!("{md5} *a b.txt\r\n{md5}  sub/c.txt\n\nnot a line\n"), Some(Algo::Md5));
         assert_eq!(bad, 1);
         assert_eq!(v[0], Expected { name: "a b.txt".into(), algo: Algo::Md5, sum: md5.into() });
-        assert_eq!(v[1].name, "sub\\c.txt");
+        assert_eq!(v[1].name, if cfg!(windows) { "sub\\c.txt" } else { "sub/c.txt" });
+        // A file made on the other kind of system: its separator becomes this system's.
+        let (v, _) = parse_sum_file(&format!("{md5} *sub\\d\\e.txt\n"), Some(Algo::Md5));
+        assert_eq!(Path::new(&v[0].name).components().count(), 3, "{}", v[0].name);
         let (v, _) = parse_sum_file("; comment\nmy file.zip 352441C2\n", Some(Algo::Crc32));
         assert_eq!(v, vec![Expected { name: "my file.zip".into(), algo: Algo::Crc32, sum: "352441c2".into() }]);
         let (v, _) = parse_sum_file(&format!("SHA1 (x.iso) = {}\n", "a9993e364706816aba3e25717850c26c9cd0d89d"), None);
@@ -468,8 +491,8 @@ mod tests {
             });
             assert_eq!(sum, 3, "{algo:?}");
             let text = fs::read_to_string(&into).unwrap();
-            assert!(text.contains("sub\\b.txt"), "{text}");
-            assert!(text.ends_with("\r\n"));
+            assert!(text.contains(if cfg!(windows) { "sub\\b.txt" } else { "sub/b.txt" }), "{text}");
+            assert!(text.ends_with(LINE_END) && text.contains('\r') == cfg!(windows), "{text:?}");
             let v = with_job(|job| verify_checksums(&[into.display().to_string()], job));
             assert_eq!((v.ok, v.bad, v.missing), (3, 0, 0), "{algo:?}");
         }
@@ -496,7 +519,7 @@ mod tests {
             into: None,
         };
         with_job(|job| create_checksums(&req, job));
-        assert_eq!(fs::read_to_string(dir.join("a.iso.md5")).unwrap(), "900150983cd24fb0d6963f7d28e17f72 *a.iso\r\n");
+        assert_eq!(fs::read_to_string(dir.join("a.iso.md5")).unwrap(), format!("900150983cd24fb0d6963f7d28e17f72 *a.iso{LINE_END}"));
         assert!(!dir.join("old.md5.md5").exists());
         fs::remove_dir_all(&dir).unwrap();
     }

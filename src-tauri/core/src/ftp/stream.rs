@@ -59,6 +59,7 @@ impl Write for Stream {
 
 pub enum TlsError {
     /// The server's certificate isn't trusted: its SHA-256 fingerprint, and what is wrong.
+    #[cfg_attr(not(windows), allow(dead_code))] // FTP with TLS is on Windows only so far
     Certificate { fingerprint: String, reason: String },
     Io(io::Error),
 }

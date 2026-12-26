@@ -71,21 +71,28 @@ export function resultText(applied) {
 
 // ---------- The tree and the counts, for the browser demo ----------
 
-const keyOf = (path) => String(path).toLowerCase();
+const unix = (path) => String(path).startsWith("/");
+const keyOf = (path) => (unix(path) ? String(path) : String(path).toLowerCase());
 
-/** "C:\\a\\b" → "C:\\a"; "C:\\a" → "C:\\"; a drive → null. */
+/** "C:\\a\\b" → "C:\\a"; "C:\\a" → "C:\\"; a drive → null. Unix: "/a/b" → "/a"; "/a" → "/"; "/" → null. */
 export function parentOf(path) {
+  if (unix(path)) {
+    const cut = path.lastIndexOf("/");
+    return path.length === 1 || cut === path.length - 1 ? null : path.slice(0, cut) || "/";
+  }
   const cut = path.lastIndexOf("\\");
   if (cut < 0 || cut === path.length - 1) return null;
   const head = path.slice(0, cut);
   return /^[A-Za-z]:$/.test(head) ? head + "\\" : head;
 }
 
-const nameOf = (path) => (parentOf(path) == null ? path : path.slice(path.lastIndexOf("\\") + 1));
+const nameOf = (path) => (parentOf(path) == null ? path : path.slice(path.lastIndexOf(unix(path) ? "/" : "\\") + 1));
 /** `path` is `folder` or lies in it. */
 const within = (path, folder) => {
-  const [p, f] = [keyOf(path).replace(/\\$/, ""), keyOf(folder).replace(/\\$/, "")];
-  return p === f || p.startsWith(f + "\\");
+  const sep = unix(folder) ? "/" : "\\";
+  const bare = (s) => (s.endsWith(sep) ? s.slice(0, -1) : s);
+  const [p, f] = [bare(keyOf(path)), bare(keyOf(folder))];
+  return p === f || p.startsWith(f + sep);
 };
 
 /** The same sum as `count` in core/src/plan.rs. */

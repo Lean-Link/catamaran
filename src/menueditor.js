@@ -120,7 +120,7 @@ export function menuDialog({ title, note, entries, builtIn = null, commands, pic
       const path = await pick();
       if (!path) return;
       list[at].command = /\s/.test(path) ? `"${path}"` : path;
-      if (!list[at].title || list[at].title === "New item") list[at].title = path.split("\\").pop().replace(/\.\w+$/, "");
+      if (!list[at].title || list[at].title === "New item") list[at].title = path.split(/[\\/]/).pop().replace(/\.\w+$/, "");
       changed();
       draw();
     });

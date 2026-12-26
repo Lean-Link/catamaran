@@ -1,0 +1,103 @@
+# Builds Catamaran's Linux packages on GitHub's servers: a .deb (Debian, Ubuntu and their kin)
+# and an AppImage (one file that runs on most distributions). The .deb is then installed on the
+# server and the installed program is started and used (scripts/linux-smoke.sh), and the same
+# is done with the AppImage. The packages are kept with the run; a release gets them from there.
+name: Linux packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [linux-ci]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  packages:
+    name: Build and try the packages
+    # The oldest Ubuntu that GitHub offers: a program built here also runs on newer systems.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Packages that Tauri and its bundler need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev file patchelf libfuse2 xdg-utils \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - name: Rust (stable)
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: release
+
+      - name: Build the .deb and the AppImage
+        env:
+          # The bundler's own tools are AppImages: unpack them, the server has no FUSE for them.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          npm ci
+          node scripts/installer.mjs deb appimage
+          mkdir -p "$RUNNER_TEMP/packages"
+          cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/appimage/*.AppImage "$RUNNER_TEMP/packages/"
+          cp THIRD-PARTY-NOTICES.md "$RUNNER_TEMP/packages/THIRD-PARTY-NOTICES-linux.md"
+          cd "$RUNNER_TEMP/packages" && sha256sum *.deb *.AppImage | tee SHA256SUMS.txt && ls -l
+
+      - name: What the .deb holds
+        run: |
+          deb="$(ls "$RUNNER_TEMP"/packages/*.deb)"
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb"
+
+      - name: Install the .deb and use the installed program
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool imagemagick dbus-x11 at-spi2-core zip
+          sudo apt-get install -y "$RUNNER_TEMP"/packages/*.deb
+          command -v catamaran catamaran-mcp
+          bash scripts/linux-smoke.sh "$(command -v catamaran)" "$RUNNER_TEMP/pictures/deb"
+
+      - name: Use the AppImage
+        if: always()
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          chmod +x "$RUNNER_TEMP"/packages/*.AppImage
+          bash scripts/linux-smoke.sh "$(ls "$RUNNER_TEMP"/packages/*.AppImage)" "$RUNNER_TEMP/pictures/appimage"
+
+      - name: Keep the packages
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-package-pictures
+          path: ${{ runner.temp }}/pictures/
+          if-no-files-found: warn
+          retention-days: 7

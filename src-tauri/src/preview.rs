@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 
 /// Where the preview goes: CSS pixels from the top left of the page.
 #[derive(Deserialize, Clone, Copy, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))] // used by the Windows code only
 pub struct Place {
     pub x: f64,
     pub y: f64,
@@ -25,6 +26,7 @@ pub struct Place {
 
 impl Place {
     /// Left, top, width, height in physical pixels.
+    #[cfg_attr(not(windows), allow(dead_code))] // used by the Windows code only
     pub fn physical(&self, scale: f64) -> (i32, i32, i32, i32) {
         let p = |v: f64| (v * scale).round() as i32;
         (p(self.x), p(self.y), p(self.width).max(1), p(self.height).max(1))
@@ -49,6 +51,7 @@ impl Previews {
     }
 
     /// Records the window of number `n`; false when that preview isn't wanted any more.
+    #[cfg_attr(not(windows), allow(dead_code))] // used by the Windows code only
     fn opened(&self, label: &str, n: u64, hwnd: isize) -> bool {
         let mut map = self.current.lock().unwrap_or_else(|e| e.into_inner());
         match map.get_mut(label) {

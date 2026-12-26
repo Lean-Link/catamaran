@@ -1,6 +1,10 @@
 // File comments (Files > Edit Comment, Ctrl+Z; Show > Comments, Ctrl+Shift+F2). The comments
 // live in each folder's descript.ion, read and written by Rust (core/src/comments.rs).
 import { el, openModal, closeModal } from "./dialog.js";
+import { isUnixPath, splitLast } from "./paths.js";
+
+/** A folder as a lookup key: Windows paths in lower case; Unix paths as written, without a `/` at the end. */
+const folderKey = (dir) => (isUnixPath(dir) ? dir.replace(/\/+$/, "") : dir.replace(/\\+$/, "").toLowerCase());
 
 /** A comment on one line, for the Comment column: its lines joined with " · ", blank space squeezed. */
 export function commentLine(text) {
@@ -20,6 +24,10 @@ export function commentMap(pairs) {
 
 /** `C:\a\b.txt` as [folder, name], both ready for lookups (lower case, no trailing backslash). */
 export function commentKey(path) {
+  if (isUnixPath(path)) {
+    const [dir, name] = splitLast(path);
+    return [folderKey(dir), name.toLowerCase()];
+  }
   const cut = path.lastIndexOf("\\");
   return [path.slice(0, cut).toLowerCase(), path.slice(cut + 1).toLowerCase()];
 }
@@ -28,6 +36,11 @@ export function commentKey(path) {
 export function foldersOf(paths) {
   const seen = new Map();
   for (const path of paths) {
+    if (isUnixPath(path)) {
+      const dir = splitLast(path)[0];
+      if (!seen.has(dir)) seen.set(dir, dir);
+      continue;
+    }
     const dir = path.slice(0, path.lastIndexOf("\\"));
     if (!seen.has(dir.toLowerCase())) seen.set(dir.toLowerCase(), /^[a-z]:$/i.test(dir) ? `${dir}\\` : dir);
   }
@@ -35,7 +48,7 @@ export function foldersOf(paths) {
 }
 
 /** `[folder, [name, comment] pairs]` from Rust as folder key -> comment map (see commentKey). */
-export const folderComments = (list) => new Map((list ?? []).map(([dir, pairs]) => [dir.replace(/\\+$/, "").toLowerCase(), commentMap(pairs)]));
+export const folderComments = (list) => new Map((list ?? []).map(([dir, pairs]) => [folderKey(dir), commentMap(pairs)]));
 
 /**
  * The Edit Comment dialog for `name`. Enter saves, Shift+Enter or Ctrl+Enter starts a new line,

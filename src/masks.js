@@ -28,6 +28,12 @@ export function maskRegex(mask) {
  * the folder and everything below, `*\music\*` any folder named music and what's in it.
  */
 export function folderMatches(masks, path) {
+  if (path.startsWith("/")) {
+    // A Unix folder: `/` between folders, and the case of its names counts.
+    const unix = path.replace(/\/+$/, "");
+    return masks.split(";").map((m) => m.trim()).filter(Boolean)
+      .some((m) => new RegExp(`^${glob(m.replace(/([^/])\/+$/, "$1"))}$`).test(m.endsWith("*") ? `${unix}/` : unix));
+  }
   const own = path.replace(/\//g, "\\").replace(/\\+$/, "");
   return masks.split(";").map((m) => m.trim().replace(/\//g, "\\")).filter(Boolean)
     .some((m) => new RegExp(`^${glob(m.replace(/([^\\])\\+$/, "$1"))}$`, "i").test(m.endsWith("*") ? `${own}\\` : own));

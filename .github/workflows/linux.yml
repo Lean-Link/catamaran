@@ -1,0 +1,97 @@
+# Builds and tests Catamaran on Linux, on GitHub's servers. Windows is where it is developed and
+# tested by hand; this run is what says whether a change still builds and passes its tests on Linux.
+name: Linux
+
+on:
+  push:
+    branches: [main, linux-ci]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run of the older one.
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Packages that Tauri needs (GTK, WebKitGTK)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - name: Rust (stable)
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustc --version
+
+      - uses: actions/setup-node@v7
+        with:
+          # The version the project is developed with: the PDF library in src/vendor uses
+          # Uint8Array.toHex, which Node 24 doesn't have.
+          node-version: 26
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          # Keep what was built also when a test fails: the next run then starts from it.
+          cache-on-failure: true
+
+      # Every step below runs even when one before it failed, so one run shows all that is wrong.
+      - name: Window tests (JavaScript)
+        if: always()
+        run: npm test
+
+      - name: Tests of the file engine and the MCP server
+        if: always()
+        working-directory: src-tauri
+        run: cargo test -p catamaran-core -p catamaran-mcp --no-fail-fast
+
+      - name: The app compiles
+        if: always()
+        working-directory: src-tauri
+        run: cargo check -p catamaran --all-targets
+
+      - name: Tests of the app
+        if: always()
+        working-directory: src-tauri
+        run: cargo test -p catamaran --no-fail-fast
+
+      # The program itself, started on a screen that nobody sees and used with the keyboard:
+      # a copy with F5, a look into an archive, a new folder with F7 (scripts/linux-smoke.sh).
+      # What it did is checked on disk, and a picture of the screen after each step is kept
+      # with the run.
+      - name: The app starts and works
+        if: always()
+        working-directory: src-tauri
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool imagemagick dbus-x11 at-spi2-core zip
+          # As `tauri build --debug` builds it: with the window's files inside the program.
+          cargo build -p catamaran --features tauri/custom-protocol
+          bash ../scripts/linux-smoke.sh target/debug/catamaran "$RUNNER_TEMP/linux-window"
+
+      - name: Keep the pictures of the window
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-window
+          path: ${{ runner.temp }}/linux-window/
+          if-no-files-found: warn
+          retention-days: 7

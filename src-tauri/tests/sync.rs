@@ -69,7 +69,7 @@ fn finds_newer_missing_equal_and_different_files() {
     assert_eq!(status_of(&found.rows, "newer-right.txt"), ("rightNewer", "toLeft"));
     assert_eq!(status_of(&found.rows, "only-left.txt"), ("leftOnly", "toRight"));
     assert_eq!(status_of(&found.rows, "Only-Right.TXT"), ("rightOnly", "toLeft"));
-    assert_eq!(status_of(&found.rows, "sub\\deep.txt"), ("leftOnly", "toRight"), "subfolders are compared");
+    assert_eq!(status_of(&found.rows, &Path::new("sub").join("deep.txt").display().to_string()), ("leftOnly", "toRight"), "subfolders are compared");
     assert_eq!(status_of(&found.rows, "SAME-date.txt"), ("differ", "none"), "names pair up ignoring case");
 
     // Without subfolders, sub\deep.txt isn't looked at; a mask limits the files.
@@ -106,13 +106,28 @@ fn copies_both_ways_and_refuses_paths_outside() {
         action("..\\outside.txt", "toLeft"),
         action("C:outside.txt", "toLeft"),
         action("\\outside.txt", "toLeft"),
+        action("../outside.txt", "toLeft"),
+        action("/outside.txt", "toLeft"),
+        action("dir/../../outside.txt", "toLeft"),
     ]);
     assert_eq!(fs::read_to_string(r.join("a.txt")).unwrap(), "left a");
     assert_eq!(fs::read_to_string(l.join("b.txt")).unwrap(), "right b");
     assert_eq!(fs::read_to_string(r.join("dir").join("c.txt")).unwrap(), "left c");
     assert!(!l.join("outside.txt").exists() && !r.join("outside.txt").exists());
-    assert_eq!(summary.errors.len(), 3, "the three paths outside are refused: {:?}", summary.errors);
+    assert_eq!(summary.errors.len(), 6, "the six paths outside are refused: {:?}", summary.errors);
     assert!(summary.files >= 3, "{summary:?}");
+    // A copy keeps its original's date (on Unix the system's own copy doesn't).
+    let date = |p: &Path| fs::metadata(p).unwrap().modified().unwrap();
+    assert_eq!(date(&r.join("a.txt")), date(&l.join("a.txt")));
+
+    // A file in a subfolder, by the path a comparison gives it.
+    write(&l.join("dir").join("d.txt"), "left d", 10);
+    let found = scan(&l, &r, &SyncOptions { subdirs: true, ..Default::default() }).unwrap();
+    let row = found.rows.iter().find(|row| row.rel.ends_with("d.txt")).expect("the new file is found");
+    assert_eq!((row.status, row.action), ("leftOnly", "toRight"));
+    let summary = apply_with(&l, &r, &[action(&row.rel, "toRight")]);
+    assert!(summary.errors.is_empty(), "{:?}", summary.errors);
+    assert_eq!(fs::read_to_string(r.join("dir").join("d.txt")).unwrap(), "left d");
 
     // After the copies, a new comparison finds both sides equal.
     let again = scan(&l, &r, &SyncOptions { subdirs: true, ..Default::default() }).unwrap();

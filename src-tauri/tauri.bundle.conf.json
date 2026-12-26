@@ -9,6 +9,8 @@
       "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
     },
     "shortDescription": "A two-panel file manager that AI can use safely",
+    "longDescription": "Catamaran is a two-panel file manager for the keyboard, with the keys, menus and dialogs of Total Commander. An AI assistant can use it through the MCP server that comes with it: what the assistant wants to do with your files is shown as a plan before anything happens, and what was done can be undone.",
+    "category": "Utility",
     "windows": {
       "nsis": {
         "installMode": "currentUser",
