@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <!-- Catamaran: two file panels as sails on two hulls, joined by a deck. Lean-Link's yellow and
+       black. The right panel is the inactive one. Every icon file here is made from this drawing:
+       tauri icon src-tauri/icons/icon.svg (see CONTRIBUTING.md). -->
+  <rect width="100" height="100" rx="22" fill="#f5bc1e"/>
+  <rect x="20" y="18" width="26" height="44" rx="3" fill="#0d0d0d"/>
+  <rect x="24" y="24" width="18" height="4" fill="#f5bc1e"/>
+  <rect x="54" y="18" width="26" height="44" rx="3" fill="#0d0d0d" opacity="0.55"/>
+  <rect x="58" y="24" width="18" height="4" fill="#f5bc1e"/>
+  <rect x="40" y="68" width="20" height="6" fill="#0d0d0d" opacity="0.55"/>
+  <path d="M16,68 H47 Q46,82 35,82 H28 Q17,82 16,68 Z" fill="#0d0d0d"/>
+  <path d="M53,68 H84 Q83,82 72,82 H65 Q54,82 53,68 Z" fill="#0d0d0d"/>
+</svg>

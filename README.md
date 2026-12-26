@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/icon.svg" width="96" height="96" alt="The Catamaran icon: two file panels as sails on two hulls">
+
 # Catamaran
 
 A two-panel file manager for the keyboard, and one that an AI assistant can use safely: what the

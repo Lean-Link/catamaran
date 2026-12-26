@@ -14,12 +14,16 @@ cd src-tauri
 cargo test --workspace
 ```
 
-Two files are made by scripts. Run the script when its input changed, and send the result along:
+Some files are made by scripts. Run the script when its input changed, and send the result along:
 
 - `node scripts/strings.mjs` after changing a text of the interface. It rebuilds `src/strings.js`,
   the list that a new language file starts from.
 - `node scripts/notices.mjs` after changing a dependency. It rebuilds `THIRD-PARTY-NOTICES.md` and
   names any crate whose licence needs a look.
+- After changing the icon, `src-tauri/icons/icon.svg`: `npm run tauri icon src-tauri/icons/icon.svg`
+  makes the icon files beside it (the app uses `32x32.png`, `128x128.png`, `128x128@2x.png`,
+  `icon.png` and `icon.ico`; delete the rest), then `scripts/installer-images.ps1` draws the two
+  pictures of the Windows installer in `src-tauri/installer/`.
 
 ## How the code is laid out
 
