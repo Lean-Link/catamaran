@@ -130,6 +130,17 @@ cargo test --workspace        # the file engine, the app's commands and the MCP 
 - [docs/phone-link-design.md](docs/phone-link-design.md): Share with Phone
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to build, test and send changes
 
+## Support Catamaran
+
+Catamaran is free, and stays free. If it saves you time, you can support its development with a
+one-time payment of your choice, from $5, €5 or 5 Swiss francs:
+
+**[Support Catamaran](https://buy.stripe.com/8x2eVecS3anf8IX9Tw2Ry01)** (a payment page run by
+Stripe)
+
+Payments go to Catamaran's developer, not to Lean-Link. They are voluntary and unlock no extra
+features.
+
 ## Catamaran and Total Commander
 
 Catamaran follows the way [Total Commander](https://www.ghisler.com) works, because that way of
