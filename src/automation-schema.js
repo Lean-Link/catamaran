@@ -9,7 +9,7 @@ export const PROTECTED = ["automation", "plugins"];
 
 /** Commands that open a dialog in the window instead of acting at once. */
 export const OPENS_DIALOG = new Set([
-  "history", "frequent", "hotlist", "customcolumns", "viewmodes", "space", "pack", "unpack", "testarchive", "bgmanager", "search", "searchwindow", "multirename", "attributes",
+  "history", "frequent", "hotlist", "hotlistedit", "customcolumns", "viewmodes", "space", "pack", "unpack", "testarchive", "bgmanager", "search", "searchwindow", "multirename", "attributes",
   "properties", "comparefiles", "sync", "cdtree", "options", "palette", "journal", "workspaces", "workspacesave", "setup", "tcimport", "help", "editpath", "volumelabel", "sysinfo", "checksums", "verifysums", "split", "combine", "encode", "decode", "saveselfile", "loadselfile", "printlist", "printtree", "printfiles", "associate", "internalassoc", "changestartmenu", "changemainmenu", "netconnect", "netdisconnect", "ftpconnect", "ftpnew", "ftplist",
 ]);
 

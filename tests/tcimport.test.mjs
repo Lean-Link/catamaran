@@ -3,7 +3,7 @@
 // sends; no real settings file is involved.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TC_COMMANDS, foundNotes, foundText, hotlistFolder, importChanges, leftOut, menuCommand, menuEntries, ownCommand, planImport, tcKey } from "../src/tcimport.js";
+import { TC_COMMANDS, foundNotes, foundText, hotlistFolder, hotlistImport, importChanges, leftOut, menuCommand, menuEntries, ownCommand, planImport, tcKey } from "../src/tcimport.js";
 
 // A cut of the app's registry: id -> [title, key].
 const COMMANDS = {
@@ -98,7 +98,7 @@ test("menus keep their submenus; empty ones and idle separators go", () => {
   assert.deepEqual(menuEntries(undefined, COMMANDS), { entries: [], reasons: [] });
 });
 
-test("the hotlist: new folders are added, known ones and non-folders counted", () => {
+test("the hotlist: new folders are added with their titles and submenus, known ones and non-folders counted", () => {
   const found = { ...base, hotlist: [
     item("&Projects", "cd c:\\Projects\\"), head("Work"), item("Reports", 'cd "d:\\Work\\Reports 2026"', { depth: 1 }), sep(1),
     item("Again", "cd C:\\PROJECTS", { depth: 1 }), item("Mine", "cd d:\\mine"), item("Desk", "cm_OpenDesktop"), item("Home", "cd %USERPROFILE%"),
@@ -108,9 +108,12 @@ test("the hotlist: new folders are added, known ones and non-folders counted", (
   const k = kinds[0];
   assert.equal(k.label, "Directory hotlist: 2 folders to add");
   assert.deepEqual(k.lines, ["c:\\Projects", "d:\\Work\\Reports 2026"]);
-  assert.equal(k.note, "2 folders already in your hotlist; 2 left out: 1 not a folder, 1 uses a variable; submenus become one flat list");
+  assert.equal(k.note, "2 folders already in your hotlist; 2 left out: 1 not a folder, 1 uses a variable");
   assert.equal(k.on, true);
-  assert.deepEqual(importChanges(kinds, { hotlist: true }), { hotlist: ["D:\\Mine", "c:\\Projects", "d:\\Work\\Reports 2026"] });
+  assert.deepEqual(importChanges(kinds, { hotlist: true }), { hotlist: [
+    { path: "D:\\Mine" }, { path: "c:\\Projects", title: "&Projects" },
+    { title: "Work" }, { path: "d:\\Work\\Reports 2026", title: "Reports", depth: 1 }, // (the separator after it separated nothing)
+  ] });
   assert.deepEqual(importChanges(kinds, { hotlist: false }), {}, "unticked: nothing changes");
   assert.deepEqual(importChanges(kinds, {}), {});
   // Everything known already: the kind shows, but can't be taken.
@@ -118,6 +121,25 @@ test("the hotlist: new folders are added, known ones and non-folders counted", (
   assert.equal(again.empty, true);
   assert.equal(again.on, false);
   assert.deepEqual(importChanges([again], { hotlist: true }), {});
+});
+
+test("the hotlist: plain folders stay a plain list; a folder for the other panel and separators are kept", () => {
+  const plain = planImport({ ...base, hotlist: [item("Projects", "cd c:\\Projects"), item("", "cd d:\\Work")] }, { hotlist: ["D:\\Mine"] }, COMMANDS)[0];
+  assert.deepEqual(plain.change, { hotlist: ["D:\\Mine", "c:\\Projects", "d:\\Work"] });
+
+  const got = hotlistImport([
+    item("Both", "cd c:\\Left", { dir: "d:\\Right\\" }), item("Odd", "cd c:\\Odd", { dir: "%TEMP%" }), sep(),
+    head("Empty"), head("Known only"), item("Mine", "cd D:\\MINE", { depth: 1 }), sep(), item("Last", "cd e:\\Last"), sep(),
+  ], ["d:\\mine"]);
+  assert.deepEqual(got.entries, [
+    { path: "c:\\Left", title: "Both", target: "d:\\Right", depth: 0 },
+    { path: "c:\\Odd", title: "Odd", target: "", depth: 0 }, // a target Catamaran can't open is dropped, the entry stays
+    { sep: true, depth: 0 },
+    { path: "e:\\Last", title: "Last", target: "", depth: 0 }, // empty submenus and the separators around them are gone
+  ]);
+  assert.deepEqual(got.added, ["c:\\Left", "c:\\Odd", "e:\\Last"]);
+  assert.equal(got.known, 1);
+  assert.deepEqual(got.reasons, []);
 });
 
 test("the Start menu: added behind what is there, without what is there already", () => {

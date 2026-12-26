@@ -3,6 +3,7 @@
 // what it leaves out and why. Pure: no page, no backend; tested in tests/tcimport.test.mjs.
 // The dialog is tcimportdialog.js.
 
+import { hotlistEntries, hotlistFolders, hotlistToSettings } from "./hotlist.js";
 import { cleanEntries } from "./startmenu.js";
 
 /**
@@ -139,7 +140,12 @@ export function menuEntries(items, commands) {
       else reasons.push(made.why);
     }
   }
-  // From the end: a submenu with nothing below it, and separators that separate nothing, go.
+  prune(out);
+  return { entries: cleanEntries(out), reasons };
+}
+
+/** From the end: a submenu with nothing below it, and separators that separate nothing, go. */
+function prune(out) {
   let changed = true;
   while (changed) {
     changed = false;
@@ -155,7 +161,35 @@ export function menuEntries(items, commands) {
       }
     }
   }
-  return { entries: cleanEntries(out), reasons };
+}
+
+/**
+ * A hotlist's items (MenuItem of tcimport.rs) as hotlist entries (hotlist.js), with their titles,
+ * submenus, separators and folders for the other panel. Folders in `have` are left out.
+ * Returns { entries, added (the new folders), known (how many `have` already holds), reasons }.
+ */
+export function hotlistImport(items, have = []) {
+  const out = [];
+  const added = [];
+  const reasons = [];
+  let known = 0;
+  for (const item of items ?? []) {
+    const depth = Math.max(0, Number(item.depth) || 0);
+    if (item.sep) out.push({ sep: true, depth });
+    else if (item.submenu) out.push({ title: String(item.title || "Menu"), depth, head: true });
+    else {
+      const f = hotlistFolder(item.command);
+      if (!f.path) reasons.push(f.why);
+      else if ([...have, ...added].some((p) => same(p, f.path))) known++;
+      else {
+        added.push(f.path);
+        const target = String(item.dir ?? "").trim() ? hotlistFolder(`cd ${item.dir}`).path ?? "" : "";
+        out.push({ path: f.path, title: String(item.title ?? ""), target, depth });
+      }
+    }
+  }
+  prune(out);
+  return { entries: hotlistEntries(out), added, known, reasons };
 }
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
@@ -174,25 +208,16 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n =
 export function planImport(found, current, commands) {
   const kinds = [];
 
-  // Directory hotlist: folders only, flat (Catamaran's hotlist has no submenus or titles).
+  // Directory hotlist: folders only, with their titles and submenus, behind what is there.
   {
-    const have = [...(current.hotlist ?? [])];
-    const added = [];
-    const reasons = [];
-    let known = 0;
-    for (const item of found.hotlist ?? []) {
-      if (item.sep || item.submenu) continue;
-      const f = hotlistFolder(item.command);
-      if (!f.path) reasons.push(f.why);
-      else if ([...have, ...added].some((p) => same(p, f.path))) known++;
-      else added.push(f.path);
-    }
+    const have = hotlistEntries(current.hotlist);
+    const { entries, added, known, reasons } = hotlistImport(found.hotlist, hotlistFolders(have).map((e) => e.path));
     if (added.length || reasons.length || known) {
       const notes = [known ? `${plural(known, "folder")} already in your hotlist` : "", leftOut(reasons)].filter(Boolean);
       kinds.push({
         id: "hotlist", label: `Directory hotlist: ${plural(added.length, "folder")} to add`, lines: sample(added),
-        note: [...notes, (found.hotlist ?? []).some((i) => i.submenu) ? "submenus become one flat list" : ""].filter(Boolean).join("; "),
-        on: added.length > 0, empty: !added.length, change: { hotlist: [...have, ...added] },
+        note: notes.join("; "),
+        on: added.length > 0, empty: !added.length, change: { hotlist: hotlistToSettings([...have, ...entries]) },
       });
     }
   }

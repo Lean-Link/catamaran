@@ -9,8 +9,8 @@ was done can be undone.
 Catamaran is free and open source, from [Lean-Link](https://lean-link.com). It is written in Rust
 with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface.
 
-**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.0/Catamaran_0.1.0_x64-setup.exe)**
-(version 0.1.0, 9 MB) · [all versions](https://github.com/Lean-Link/catamaran/releases)
+**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.1/Catamaran_0.1.1_x64-setup.exe)**
+(version 0.1.1, 9 MB) · [all versions](https://github.com/Lean-Link/catamaran/releases)
 
 ![An assistant's plan is shown beside the folder, one step is left out, the rest is applied and then undone](docs/images/demo.gif)
 
@@ -22,7 +22,7 @@ assistant.*
 
 ## Install
 
-1. Download [Catamaran_0.1.0_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.0/Catamaran_0.1.0_x64-setup.exe)
+1. Download [Catamaran_0.1.1_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.1/Catamaran_0.1.1_x64-setup.exe)
    and run it. It installs for your Windows account only and needs no administrator rights.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose
    **More info**, then **Run anyway**. The release page gives the file's SHA-256 checksum if you
@@ -53,8 +53,8 @@ To remove it again: Windows Settings > Apps > Installed apps > Catamaran > Unins
 ## What it does
 
 - **Panels:** tabs, Brief, Full, Comments, Tree, thumbnails and Quick View, custom columns and view
-  modes, a separate tree, folder history and hotlist, quick search, a command line, a breadcrumb
-  path bar. Large folders stay fast: 50,000 files open in about a third of a second.
+  modes, a separate tree, folder history, a hotlist with submenus, quick search, a command line,
+  a breadcrumb path bar. Large folders stay fast: 50,000 files open in about a third of a second.
 - **File operations:** copy, move, rename and delete with a question per name clash, in the
   background if you like, with a queue; Recycle Bin; drag and drop and the clipboard with Explorer;
   the Windows context menu.

@@ -267,7 +267,7 @@ export const PAGES = [
       check("history.frequent", "Remember the folders you use most", {
         children: [number("history.frequentSize", "Folders shown", 5, 100)],
       }),
-      note("In the list of the * button (Alt+Down), under \"Frequently used folders\"; also a command for the button bar and for a key."),
+      note("In the list of the ▾ button (Alt+Down), under \"Frequently used folders\"; also a command for the button bar and for a key."),
       custom(({ draft, markDirty }) => {
         const forget = el("button", { type: "button", textContent: "Forget them now", disabled: !draft.frequent.list.length });
         forget.addEventListener("click", () => {

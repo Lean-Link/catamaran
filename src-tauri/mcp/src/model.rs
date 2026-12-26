@@ -528,7 +528,7 @@ pub fn find(schema: &Schema, state: &Map<String, Value>, query: &str, limit: usi
 fn tool_for_command(c: &CommandDef) -> Option<String> {
     let file_tool = |tools: &str| format!("{tools} (file tools, inside the allowed folders)");
     let tool = match c.id.as_str() {
-        "hotlist" => "hotlist_list, hotlist_add, hotlist_remove (also with Catamaran closed); command_run {\"id\": \"hotlist\"} opens its menu in the window".into(),
+        "hotlist" => "hotlist_list, hotlist_add, hotlist_remove (also with Catamaran closed); command_run {\"id\": \"hotlist\"} opens its menu in the window, {\"id\": \"hotlistedit\"} the dialog for its titles, submenus and order".into(),
         "help" => "shortcuts_list".into(),
         "options" => "options_describe, options_get, options_set (also with Catamaran closed)".into(),
         "brief" | "full" | "comments" | "tree" => format!("panel_view {{\"view\": \"{}\"}}", c.id),

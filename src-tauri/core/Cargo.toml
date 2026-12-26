@@ -1,6 +1,6 @@
 [package]
 name = "catamaran-core"
-version = "0.1.0"
+version = "0.1.1"
 description = "Catamaran's file engine without a window: listings, copy/move/delete, zip, search, sync, viewer reads"
 license = "MIT OR Apache-2.0"
 authors = ["Lean-Link and the Catamaran contributors"]

@@ -9,6 +9,8 @@ import { createSeparateTrees } from "./separatetree.js";
 import { openMultiRename } from "./multirename.js";
 import { createMenuBar } from "./menu.js";
 import { showPopup, popupOpen } from "./popup.js";
+import { hotlistFolders, hotlistMenu, hotlistTitle, hotlistToSettings, hotlistWith, hotlistWithout, inHotlist } from "./hotlist.js";
+import { hotlistDialog } from "./hotlistdialog.js";
 import { icon, fileKind } from "./icons.js";
 import { openOptions, PAGES } from "./options.js";
 import { applyColors, completeColors, effectiveMode, COLOR_FIELDS } from "./colors.js";
@@ -100,7 +102,7 @@ const settings = {
   activeSide: "left",
   customMask: "", // the last mask typed in Show > Custom…: an item of its own in that menu
   panels: {}, // side -> { path, sort, mask, history }
-  hotlist: [], // folder paths, Ctrl+D
+  hotlist: [], // Ctrl+D: folder paths, or entries with titles and submenus (hotlist.js)
   searches: [], // saved searches: { name, form }, searchform.js
   startMenu: [], // the Start menu's own entries, and a changed main menu ([]: built-in): startmenu.js
   mainMenu: [],
@@ -1707,7 +1709,7 @@ async function refreshDrives() {
 
 const folderName = (path) => isPlace(path) ? placeTitle(path) : isFtp(path) && ftpParts(path).dir === "/" ? ftpParts(path).name : path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 
-/** `*` button / Alt+Down: folders this panel visited, newest first. */
+/** ▾ button / Alt+Down: folders this panel visited, newest first. */
 function showHistory(p) {
   activate(p.side);
   const seen = new Set([p.path.toLowerCase()]);
@@ -1734,17 +1736,35 @@ function showFrequent(p) {
   showPopup(p.histBtn, paths.map((path) => ({ label: path, run: () => load(p, path) })));
 }
 
-/** ▾ button / Ctrl+D: favourite folders, plus add or remove the current one. */
+/**
+ * `*` button / Ctrl+D: the favourite folders in their submenus, then add or remove the current
+ * one, and Configure… for the rest. The access keys: + (add), - (remove), * (configure), and
+ * the letter after & in an entry's title.
+ */
 function showHotlist(p) {
   activate(p.side);
-  const list = settings.hotlist;
-  const here = list.findIndex((h) => samePath(h, p.path));
-  const items = list.map((path) => ({ label: folderName(path), detail: path, run: () => load(p, path) }));
+  const go = (e) => {
+    if (e.target) load(panels[p.side === "left" ? "right" : "left"], e.target);
+    load(p, e.path);
+  };
+  const items = hotlistMenu(settings.hotlist, (e) => (e.path
+    ? { label: hotlistTitle(e, folderName), detail: e.target ? `${e.path}  |  ${e.target}` : e.path, mark: samePath(e.path, p.path) ? "✓" : "", mnemonic: parseTitle(e.title).mnemonic, run: () => go(e) }
+    : { label: hotlistTitle(e), mnemonic: parseTitle(e.title).mnemonic }));
+  const set = (list, note) => { settings.hotlist = list; saveSettings(); flash(p, note); };
   if (items.length) items.push("-");
-  items.push(here === -1
-    ? { label: "Add current folder", detail: p.path, run: () => { list.push(p.path); saveSettings(); flash(p, "Added to the hotlist"); } }
-    : { label: "Remove current folder", detail: p.path, run: () => { list.splice(here, 1); saveSettings(); flash(p, "Removed from the hotlist"); } });
+  items.push(inHotlist(settings.hotlist, p.path)
+    ? { label: "Remove current folder", detail: p.path, mark: "−", mnemonic: "-", run: () => set(hotlistWithout(settings.hotlist, p.path), "Removed from the hotlist") }
+    : { label: "Add current folder", detail: p.path, mark: "+", mnemonic: "+", run: () => set(hotlistWith(settings.hotlist, p.path), "Added to the hotlist") },
+  { label: "Configure…", mark: "*", mnemonic: "*", run: () => configureHotlist(p) });
   showPopup(p.hotBtn, items);
+}
+
+/** The hotlist's Configure…: titles, submenus, separators, the order, a folder for the other panel. */
+async function configureHotlist(p = active()) {
+  const list = await hotlistDialog({ list: settings.hotlist, current: p.path, nameOf: folderName, pickFolder });
+  if (!list) return;
+  settings.hotlist = list;
+  saveSettings();
 }
 
 // ---------- Folder tabs ----------
@@ -3043,6 +3063,7 @@ const COMMANDS = {
   history: ["Folder history", "Alt+Down", () => showHistory(active())],
   frequent: ["Frequently used folders", "", () => showFrequent(active())],
   hotlist: ["Directory hotlist", "Ctrl+D", () => showHotlist(active())],
+  hotlistedit: ["Directory hotlist: change its folders, titles, submenus and order", "", () => configureHotlist()],
   compare: ["Compare directories", "Shift+F2", () => compareDirs()],
   markhide: ["Mark newer, hide same files", "", () => markNewerHideSame()],
   saveselfile: ["Save selection to file", "", () => saveSelectionToFile(active())],
@@ -3237,7 +3258,7 @@ async function loadSettings() {
   // menu to offer); the default is now Windows standard, like the original's on this machine.
   if (stored.mouseSelectVersion !== MOUSE_SELECT_VERSION && settings.operation.mouseSelect === "right") settings.operation.mouseSelect = "left";
   settings.mouseSelectVersion = MOUSE_SELECT_VERSION;
-  if (!Array.isArray(settings.hotlist)) settings.hotlist = [];
+  settings.hotlist = hotlistToSettings(settings.hotlist);
   if (!Array.isArray(settings.cmdHistory)) settings.cmdHistory = [];
   settings.paletteRecent = Array.isArray(settings.paletteRecent) ? settings.paletteRecent.filter((id) => typeof id === "string") : [];
   if (typeof settings.panels !== "object" || !settings.panels) settings.panels = {};
@@ -4600,7 +4621,7 @@ async function showTcImport() {
     errText,
   });
   if (!changes || !Object.keys(changes).length) return;
-  const before = { hotlist: settings.hotlist.length, startMenu: settings.startMenu.filter((e) => e.command).length, keys: Object.keys(settings.keys ?? {}).length, cmdHistory: settings.cmdHistory.length };
+  const before = { hotlist: hotlistFolders(settings.hotlist).length, startMenu: settings.startMenu.filter((e) => e.command).length, keys: Object.keys(settings.keys ?? {}).length, cmdHistory: settings.cmdHistory.length };
   for (const key of ["hotlist", "startMenu", "buttonBar", "keys", "cmdHistory", "showHidden"]) if (key in changes) settings[key] = changes[key];
   if ("buttonBar" in changes) buildButtonBars();
   if ("cmdHistory" in changes) fillCmdHistory();
@@ -4611,7 +4632,7 @@ async function showTcImport() {
   syncButtons();
   saveSettings();
   const done = [
-    "hotlist" in changes ? `${settings.hotlist.length - before.hotlist} hotlist folders` : "",
+    "hotlist" in changes ? `${hotlistFolders(settings.hotlist).length - before.hotlist} hotlist folders` : "",
     "startMenu" in changes ? `${settings.startMenu.filter((e) => e.command).length - before.startMenu} Start menu entries` : "",
     "buttonBar" in changes ? "the button bar" : "",
     "keys" in changes ? `${Object.keys(settings.keys).length - before.keys} shortcuts` : "",
@@ -4659,7 +4680,7 @@ function showPalette() {
   const p = active();
   const schema = buildSchema({ pages: PAGES, colorFields: COLOR_FIELDS, commands: COMMANDS });
   const recentFolders = [...p.back].reverse().filter((path) => !samePath(path, p.path)).slice(0, 20);
-  const entries = buildEntries({ schema, hotlist: settings.hotlist, recentFolders, keys: settings.keys, skip: ["palette"] });
+  const entries = buildEntries({ schema, hotlist: hotlistFolders(settings.hotlist).map((e) => e.path), recentFolders, keys: settings.keys, skip: ["palette"] });
   openPalette({
     entries,
     recent: settings.paletteRecent,
@@ -4749,8 +4770,8 @@ const KEY_HELP = [
   ["Ctrl+Left / Ctrl+Right", "Open the folder under the cursor in the left / right panel"],
   ["Alt+F1 / Alt+F2", "Drive list of the left / right panel"],
   ["Ctrl+H", "Show or hide hidden and system files"],
-  ["Alt+Down", "Folder history of the active panel (also the * button)"],
-  ["Ctrl+D", "Directory hotlist: favourite folders, add or remove the current one (also the ▾ button)"],
+  ["Alt+Down", "Folder history of the active panel (also the ▾ button)"],
+  ["Ctrl+D", "Directory hotlist: favourite folders in submenus, add or remove the current one, Configure… (also the * button)"],
   ["Num + / Num - / Num *", "Select group, unselect group, invert"],
   ["F3 / F4", "View / edit file"],
   ["F5 / F6", "Copy / move to the other panel (edit the target to give one item a new name); asks per file when a name exists"],

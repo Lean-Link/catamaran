@@ -1772,3 +1772,9 @@ dialog.modal .ftp-body > .buttons { flex-direction: column; justify-content: fle
 /* Options > Language (languageeditor.js) */
 .lang-list { width: 100%; }
 .lang-row input { flex: 1; min-width: 0; }
+
+/* ---------- The directory hotlist's Configure… (hotlistdialog.js) ---------- */
+.hl-list li .hl-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.hl-list li .hl-path { flex: 1; min-width: 0; padding-left: 10px; color: var(--muted-fg); }
+.hl-list li.sel .hl-path { color: inherit; opacity: 0.75; }
+dialog.hotlist-editor .me-row .with-tree { grid-column: 2 / -1; }

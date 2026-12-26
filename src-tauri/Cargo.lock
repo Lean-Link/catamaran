@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "catamaran"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "catamaran-core",
  "notify",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "catamaran-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aho-corasick",
  "crc32fast",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "catamaran-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "catamaran-core",
  "rmcp",

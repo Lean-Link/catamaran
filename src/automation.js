@@ -15,6 +15,7 @@ import { ask, el } from "./dialog.js";
 import { PAGES } from "./options.js";
 import { COLOR_FIELDS, defaultColors } from "./colors.js";
 import { buildSchema, NOT_RUNNABLE, PROTECTED } from "./automation-schema.js";
+import { hotlistFind } from "./hotlist.js";
 
 const UNDO_DEPTH = 20;
 /** Top-level settings an `apply` may change besides the options. */
@@ -313,14 +314,13 @@ function sideOf(side) {
   }
 }
 
-/** A hotlist entry by its folder name, or the path as given. */
+/** A hotlist entry by its title or its folder's name, or the path as given. */
 function resolveFolder(path) {
   const text = String(path ?? "").trim();
   if (!text) throw fail("invalid", "No folder given");
   if (/^([a-z]:|\\\\|\/)/i.test(text)) return text;
-  const name = text.toLowerCase();
-  const hit = (app.settings.hotlist ?? []).find((h) => h.replace(/[\\/]+$/, "").split(/[\\/]/).pop().toLowerCase() === name);
-  if (hit) return hit;
+  const hit = hotlistFind(app.settings.hotlist, text);
+  if (hit) return hit.path;
   throw fail("invalid", `"${text}" is neither a full path nor a hotlist entry`);
 }
 

@@ -288,7 +288,7 @@ AI client ⇄ stdio ⇄ catamaran-mcp ⇄ named pipe ⇄ src-tauri/src/control.r
 | `panel_go` | Opens a folder (or a hotlist entry by name) in the left, right, active or other panel, optionally in a new tab and with the cursor on a name | |
 | `panel_select` | Moves the cursor to a name and/or marks names in a panel | |
 | `panel_view` | View mode and sort of a panel | |
-| `hotlist_list` / `hotlist_add` / `hotlist_remove` | The directory hotlist | |
+| `hotlist_list` / `hotlist_add` / `hotlist_remove` | The directory hotlist. Its entries are folder paths, or tables once the user gave it titles or submenus (`{path, title?, target?, depth?}`, `{title, depth?}` for a submenu, `{sep: true}`); adding and removing keep those as they are | |
 
 ### Recommended shortcuts
 

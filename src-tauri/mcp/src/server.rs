@@ -706,7 +706,7 @@ impl Catamaran {
         self.window("panel.view", json!({ "side": p.side, "mode": p.mode, "view": p.view, "column_set": p.column_set, "sort": p.sort, "descending": p.descending })).await
     }
 
-    #[tool(description = "The directory hotlist (Ctrl+D): the saved folders.", annotations(read_only_hint = true, open_world_hint = false))]
+    #[tool(description = "The directory hotlist (Ctrl+D): the saved folders. Each entry is a folder path, or, once the user has given the list titles or submenus, a table: {path, title?, target? (a folder for the other panel), depth?} for a folder, {title, depth?} for a submenu (the deeper entries after it are inside it), {sep: true} for a separator.", annotations(read_only_hint = true, open_world_hint = false))]
     async fn hotlist_list(&self) -> ToolResult {
         match self.snapshot().await {
             Ok(s) => done(json!({ "running": s.live, "hotlist": s.state.get("hotlist").cloned().unwrap_or(json!([])) })),
@@ -714,12 +714,12 @@ impl Catamaran {
         }
     }
 
-    #[tool(description = "Add a folder to the directory hotlist.", annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false))]
+    #[tool(description = "Add a folder to the end of the directory hotlist.", annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false))]
     async fn hotlist_add(&self, Parameters(p): Parameters<HotlistParams>) -> ToolResult {
         self.hotlist_change(p.path, true).await
     }
 
-    #[tool(description = "Remove a folder (by path or name) from the directory hotlist.", annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = true, open_world_hint = false))]
+    #[tool(description = "Remove a folder (by path, name or title) from the directory hotlist; submenus and separators stay.", annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = true, open_world_hint = false))]
     async fn hotlist_remove(&self, Parameters(p): Parameters<HotlistParams>) -> ToolResult {
         self.hotlist_change(p.path, false).await
     }
@@ -729,30 +729,18 @@ impl Catamaran {
             Ok(s) => s,
             Err(e) => return failed(e),
         };
-        let mut list: Vec<String> = s
-            .state
-            .get("hotlist")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-            .unwrap_or_default();
+        let mut list: Vec<Value> = s.state.get("hotlist").and_then(Value::as_array).cloned().unwrap_or_default();
         let path = path.trim().to_string();
-        let same = |entry: &String| {
-            entry.eq_ignore_ascii_case(&path)
-                || entry.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().is_some_and(|n| n.eq_ignore_ascii_case(&path))
-        };
         let summary = if add {
             if !std::path::Path::new(&path).is_dir() {
                 return refused(vec![format!("{path}: not a folder")]);
             }
-            if list.iter().any(|e| e.eq_ignore_ascii_case(&path)) {
+            if !hotlist_add(&mut list, &path) {
                 return done(json!({ "hotlist": list, "note": "Already in the hotlist" }));
             }
-            list.push(path.clone());
             format!("Added to the hotlist by AI: {path}")
         } else {
-            let before = list.len();
-            list.retain(|e| !same(e));
-            if list.len() == before {
+            if !hotlist_remove(&mut list, &path) {
                 return refused(vec![format!("{path}: not in the hotlist")]);
             }
             format!("Removed from the hotlist by AI: {path}")
@@ -763,6 +751,39 @@ impl Catamaran {
             Err(e) => failed(e),
         }
     }
+}
+
+/// The folder of a hotlist entry: the entry itself (a plain path) or its `path` (an entry with a
+/// title, in a submenu…). Submenus and separators have none.
+fn hotlist_path(entry: &Value) -> Option<&str> {
+    entry.as_str().or_else(|| entry.get("path").and_then(Value::as_str))
+}
+
+/// Adds `path` at the end of the hotlist, as the list holds its entries (plain paths, or tables
+/// once it has titles or submenus). False: it is in the list already.
+fn hotlist_add(list: &mut Vec<Value>, path: &str) -> bool {
+    if list.iter().filter_map(hotlist_path).any(|p| p.eq_ignore_ascii_case(path)) {
+        return false;
+    }
+    let plain = list.iter().all(Value::is_string);
+    list.push(if plain { json!(path) } else { json!({ "path": path }) });
+    true
+}
+
+/// Removes the folders that `name` means: their path, their folder's name or their title (with
+/// or without the `&` of its access key). Submenus and separators stay. False: none found.
+fn hotlist_remove(list: &mut Vec<Value>, name: &str) -> bool {
+    let before = list.len();
+    list.retain(|entry| {
+        let Some(p) = hotlist_path(entry) else { return true };
+        let folder = p.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or("");
+        let title = entry.get("title").and_then(Value::as_str).unwrap_or("");
+        let hit = p.eq_ignore_ascii_case(name)
+            || folder.eq_ignore_ascii_case(name)
+            || (!title.is_empty() && (title.eq_ignore_ascii_case(name) || title.replace('&', "").eq_ignore_ascii_case(name)));
+        !hit
+    });
+    list.len() != before
 }
 
 fn bar_key(bar: Option<&str>) -> Result<&'static str, String> {
@@ -854,5 +875,42 @@ impl ServerHandler for Catamaran {
                 let _ = context.peer.notify_tool_list_changed().await;
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hotlist_of_plain_paths_stays_plain() {
+        let mut list = vec![json!("C:\\"), json!("D:\\Projects")];
+        assert!(hotlist_add(&mut list, "E:\\New"));
+        assert!(!hotlist_add(&mut list, "d:\\projects"), "already there, whatever the case");
+        assert_eq!(list, vec![json!("C:\\"), json!("D:\\Projects"), json!("E:\\New")]);
+        assert!(hotlist_remove(&mut list, "projects"), "by the folder's name");
+        assert!(hotlist_remove(&mut list, "e:\\new"), "by its path");
+        assert!(!hotlist_remove(&mut list, "Nowhere"));
+        assert_eq!(list, vec![json!("C:\\")]);
+    }
+
+    #[test]
+    fn hotlist_with_titles_and_submenus_keeps_them() {
+        let mut list = vec![
+            json!({ "path": "C:\\Projects", "title": "&Work" }),
+            json!({ "title": "Photos" }),
+            json!({ "path": "D:\\Media\\2025", "depth": 1, "target": "E:\\Backup" }),
+            json!({ "sep": true }),
+        ];
+        let before = list.clone();
+        assert!(!hotlist_add(&mut list, "d:\\media\\2025"), "known inside a submenu too");
+        assert!(hotlist_add(&mut list, "E:\\New"));
+        assert_eq!(list[..4], before[..], "nothing of the user's entries is lost");
+        assert_eq!(list[4], json!({ "path": "E:\\New" }));
+
+        assert!(!hotlist_remove(&mut list, "Photos"), "a submenu is not a folder");
+        assert!(hotlist_remove(&mut list, "work"), "by its title, without the & of its key");
+        assert!(hotlist_remove(&mut list, "2025"));
+        assert_eq!(list, vec![json!({ "title": "Photos" }), json!({ "sep": true }), json!({ "path": "E:\\New" })]);
     }
 }

@@ -743,6 +743,24 @@ mod tests {
     }
 
     #[test]
+    fn a_hotlist_with_titles_and_submenus_survives_the_file() {
+        let settings = obj(json!({
+            "showHidden": false,
+            "hotlist": [
+                { "path": "C:\\Projects", "title": "&Work" },
+                { "title": "Photos" },
+                { "path": "D:\\Media\\2025", "depth": 1, "target": "E:\\Backup" },
+                { "sep": true, "depth": 1 },
+                { "path": "C:\\Users" },
+            ],
+        }));
+        let text = to_toml(&settings).unwrap();
+        let back = from_toml(&text).unwrap();
+        assert_eq!(back["hotlist"], settings["hotlist"], "{text}");
+        assert_eq!(back["showHidden"], json!(false), "{text}");
+    }
+
+    #[test]
     fn missing_and_invalid_values_fall_back_to_defaults() {
         // Empty file: every colour is the default.
         let empty = from_toml("").unwrap();
