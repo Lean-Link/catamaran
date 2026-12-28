@@ -907,7 +907,7 @@ pub fn delete_recorded(paths: &[String], to_trash: bool, cancel: &AtomicBool, re
         }
         job.tick(path);
         if to_trash {
-            let gone = trash::delete(path);
+            let gone = crate::op_extra::to_trash(path);
             if gone.is_ok() {
                 job.log(Kind::Delete, || format!("Moved to the Recycle Bin: {}", path.display()));
                 job.journal.trashed(path, meta.is_dir());
@@ -1127,13 +1127,27 @@ pub fn rename_item(path: &Path, new_name: &str) -> Result<String, OpError> {
         .parent()
         .ok_or_else(|| OpError::new(ErrorKind::InvalidName, "A drive root can't be renamed"))?;
     let target = parent.join(new_name);
-    // A case-only change ("readme" -> "README") is allowed on case-insensitive Windows.
-    let case_only = cfg!(windows) && old_name.eq_ignore_ascii_case(new_name);
+    // A case-only change ("readme" -> "README") is allowed where names ignore case: on Windows,
+    // and elsewhere (a Mac's usual disk) when the new name already leads to this very file.
+    let case_only = if cfg!(windows) { old_name.eq_ignore_ascii_case(new_name) } else { old_name.to_lowercase() == new_name.to_lowercase() && same_file(path, &target) };
     if !case_only && fs::symlink_metadata(&target).is_ok() {
         return Err(OpError::new(ErrorKind::Exists, format!("{} already exists", target.display())));
     }
     fs::rename(path, &target).map_err(|e| OpError::io(path, &e))?;
     Ok(new_name.to_string())
+}
+
+/// Two names for one file (not through a link): what a name in other letter case is on a disk
+/// that ignores case.
+#[cfg(unix)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    matches!((fs::symlink_metadata(a), fs::symlink_metadata(b)), (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino())
+}
+
+#[cfg(not(unix))]
+fn same_file(_a: &Path, _b: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -1511,8 +1525,11 @@ mod tests {
         assert!(a.join("new.txt").exists() && !a.join("old.txt").exists());
         assert_eq!(rename_item(&a.join("new.txt"), "Reports").unwrap_err().kind, ErrorKind::Exists);
         assert_eq!(rename_item(&a.join("new.txt"), "sub/new.txt").unwrap_err().kind, ErrorKind::InvalidName);
-        #[cfg(windows)]
+        // Only the letter case changes: allowed, on a disk that ignores case (Windows, a Mac's
+        // usual one) and on one that doesn't.
         assert_eq!(rename_item(&a.join("new.txt"), "NEW.txt").unwrap(), "NEW.txt");
+        let names: Vec<String> = fs::read_dir(&a).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.eq_ignore_ascii_case("new.txt")).collect();
+        assert_eq!(names, ["NEW.txt"]);
         fs::remove_dir_all(&dir).unwrap();
     }
 

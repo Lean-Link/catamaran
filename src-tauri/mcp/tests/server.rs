@@ -231,7 +231,10 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let base = std::env::temp_dir().join(unique("catamaran-mcp-files"));
+        // macOS reaches its temporary folder through a link (/var is /private/var), and the
+        // server names every path as it really is: so do the tests.
+        let tmp = if cfg!(windows) { std::env::temp_dir() } else { std::env::temp_dir().canonicalize().unwrap() };
+        let base = tmp.join(unique("catamaran-mcp-files"));
         let (root, outside) = (base.join("root"), base.join("outside"));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::create_dir_all(&outside).unwrap();

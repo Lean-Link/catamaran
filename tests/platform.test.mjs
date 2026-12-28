@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attrText, contextMenuItems, iconSourceFor, modeText, platformOf, propertyLines, unavailableCommands, unavailableOptions } from "../src/platform.js";
+import { altLettersOnMac, attrText, contextMenuItems, iconSourceFor, macAltKey, modeText, platformOf, propertyLines, unavailableCommands, unavailableOptions } from "../src/platform.js";
 
 test("the system is read from the web view's description of itself", () => {
   assert.equal(platformOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0"), "windows");
@@ -76,4 +76,28 @@ test("Windows-only commands are greyed out elsewhere, with a reason, and never o
     // What works everywhere stays: the phone link, the internal associations, a terminal.
     for (const id of ["phoneshare", "internalassoc", "terminal", "sysinfo", "properties"]) assert.equal(off[id], undefined, id);
   }
+});
+
+test("on a Mac, Option with a letter or digit is Alt+letter again, outside text fields", () => {
+  // What WebKit reports for Option+N, Option+F, Option+Shift+F and Option+5 on a US keyboard.
+  assert.equal(macAltKey({ altKey: true, key: "Dead", code: "KeyN" }), "n");
+  assert.equal(macAltKey({ altKey: true, key: "ƒ", code: "KeyF" }), "f");
+  assert.equal(macAltKey({ altKey: true, shiftKey: true, key: "Ï", code: "KeyF" }), "F");
+  assert.equal(macAltKey({ altKey: true, key: "∞", code: "Digit5" }), "5");
+  assert.equal(macAltKey({ altKey: true, key: "F7", code: "F7" }), null, "other keys are left alone");
+  assert.equal(macAltKey({ altKey: false, key: "n", code: "KeyN" }), null);
+  assert.equal(macAltKey({ altKey: true, metaKey: true, key: "Dead", code: "KeyN" }), null, "Cmd+Option is the system's");
+
+  // Installed on macOS only, and before the other handlers: they then read e.key as on Windows.
+  const press = (platform, e) => {
+    let handler = null;
+    altLettersOnMac({ addEventListener: (type, fn, capture) => { assert.deepEqual([type, capture], ["keydown", true]); handler = fn; } }, platform);
+    handler?.(e);
+    return e.key;
+  };
+  assert.equal(press("macos", { altKey: true, key: "Dead", code: "KeyN", target: { tagName: "DIV" } }), "n");
+  assert.equal(press("macos", { altKey: true, key: "@", code: "KeyL", target: { tagName: "INPUT" } }), "@", "typing in a field stays typing");
+  assert.equal(press("macos", { altKey: true, key: "@", code: "KeyL", target: { tagName: "DIV", isContentEditable: true } }), "@");
+  assert.equal(press("linux", { altKey: true, key: "Dead", code: "KeyN", target: { tagName: "DIV" } }), "Dead");
+  assert.equal(press("windows", { altKey: true, key: "n", code: "KeyN", target: { tagName: "DIV" } }), "n");
 });

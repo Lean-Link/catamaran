@@ -9,9 +9,11 @@ was done can be undone.
 Catamaran is free and open source, from [Lean-Link](https://lean-link.com). It is written in Rust
 with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface.
 
-**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_x64-setup.exe)**
-(version 0.1.3, 11 MB) · **Linux:** [.deb package](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.deb) (14 MB) or
-[AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.AppImage) (92 MB) ·
+**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_x64-setup.exe)**
+(version 0.1.4, 11 MB) · **Linux:** [.deb package](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_amd64.deb) (14 MB) or
+[AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_amd64.AppImage) (92 MB) ·
+**macOS:** disk image for a Mac with an [Apple processor](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_aarch64.dmg) or an
+[Intel processor](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_x64.dmg) (12 and 13 MB) ·
 [all versions](https://github.com/Lean-Link/catamaran/releases)
 
 ![An assistant's plan is shown beside the folder, one step is left out, the rest is applied and then undone](docs/images/demo.gif)
@@ -19,16 +21,17 @@ with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface
 *Recorded from the built-in demo with made-up files. In the program, the plan comes from your
 assistant.*
 
-> **Beta, for Windows 10 and 11 and for Linux (64-bit Intel or AMD).** The Linux version is new:
-> it is built and tried on Ubuntu, on a test server and not yet on a desktop in daily use. It is a
-> side project: it comes without warranty and without promised support. Keep backups of files
-> that matter.
+> **Beta, for Windows 10 and 11, for Linux (64-bit Intel or AMD) and for macOS.** The Linux and
+> macOS versions are new: they are built and tried on test servers (Ubuntu; macOS 15 and 26) and
+> not yet on a desktop in daily use. Nobody has used the macOS version on a Mac of their own yet.
+> It is a side project: it comes without warranty and without promised support. Keep backups of
+> files that matter.
 
 ## Install
 
 ### Windows
 
-1. Download [Catamaran_0.1.3_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_x64-setup.exe)
+1. Download [Catamaran_0.1.4_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_x64-setup.exe)
    and run it. It installs for your Windows account only and needs no administrator rights.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose
    **More info**, then **Run anyway**. The release page gives the file's SHA-256 checksum if you
@@ -43,17 +46,17 @@ To remove it again: Windows Settings > Apps > Installed apps > Catamaran > Unins
 ### Linux
 
 - **Debian, Ubuntu and systems built on them** (Ubuntu 22.04 or Debian 12 and newer): download
-  [Catamaran_0.1.3_amd64.deb](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.deb), then
+  [Catamaran_0.1.4_amd64.deb](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_amd64.deb), then
 
   ```bash
-  sudo apt install ./Catamaran_0.1.3_amd64.deb
+  sudo apt install ./Catamaran_0.1.4_amd64.deb
   ```
 
   Catamaran is then in the applications menu, and `catamaran` starts it from a terminal. The
   package also installs `catamaran-mcp`, the server program for an AI assistant (Help > Setup
   Assistant shows the line to give your assistant). To remove it: `sudo apt remove catamaran`.
-- **Any other distribution:** download [Catamaran_0.1.3_amd64.AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.AppImage),
-  allow it to run (`chmod +x Catamaran_0.1.3_amd64.AppImage`) and start it. It is one file with
+- **Any other distribution:** download [Catamaran_0.1.4_amd64.AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_amd64.AppImage),
+  allow it to run (`chmod +x Catamaran_0.1.4_amd64.AppImage`) and start it. It is one file with
   everything inside and installs nothing. To connect an AI assistant, use the .deb package or
   build `catamaran-mcp` from source: the copy inside the AppImage has no fixed place on disk.
 
@@ -63,6 +66,44 @@ The release page gives the files' SHA-256 checksums. Settings are kept in
 Not in the Linux version yet: Windows' network drives and folder sharing, files on the clipboard
 and Explorer's preview (greyed out there, with the reason), and plugins (they are Windows
 programs).
+
+### macOS
+
+1. Download the disk image for your Mac (Apple menu > About This Mac says which processor it has):
+   [Catamaran_0.1.4_aarch64.dmg](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_aarch64.dmg)
+   for an Apple processor (M1 and later),
+   [Catamaran_0.1.4_x64.dmg](https://github.com/Lean-Link/catamaran/releases/download/v0.1.4/Catamaran_0.1.4_x64.dmg)
+   for an Intel processor.
+2. Open it and drag Catamaran onto the Applications folder beside it.
+3. Catamaran is not signed with an Apple developer certificate and not checked ("notarised") by
+   Apple, so macOS refuses to open it the first time and says that it could not verify the app.
+   To open it all the same:
+   - start Catamaran once and close the message (**Done**, or OK); then open System Settings >
+     Privacy & Security, scroll down to the line about Catamaran and choose **Open Anyway**
+     (macOS asks once more, and for your password);
+   - or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Catamaran.app`.
+
+   This is needed once. The release page gives the files' SHA-256 checksums if you want to compare
+   them first (`shasum -a 256 Catamaran_0.1.4_aarch64.dmg`).
+4. To connect an AI assistant, open Help > Setup Assistant: it shows the line to give your
+   assistant. The server program is inside the app:
+   `/Applications/Catamaran.app/Contents/MacOS/catamaran-mcp`.
+
+It needs macOS 14.5 or newer. (macOS draws the window with the system's own WebKit, the one Safari
+uses; on macOS 12 and 13 it has to be the one of Safari 17.5 or newer.) To remove Catamaran, drag
+it from Applications to the Trash. Settings are kept in
+`~/Library/Application Support/com.leanlink.catamaran`.
+
+The keys are the ones of Windows and Linux: **Control** where a shortcut says Ctrl (not Command),
+and **Option** where it says Alt (Option+F opens the Files menu). In a text field Option types its
+characters as in every Mac program. F5, F7 and the other function keys are meant as such: on a
+Mac keyboard hold **Fn**, or switch on "Use F1, F2, etc. keys as standard function keys" in System
+Settings > Keyboard. macOS keeps a few keys for itself (Control with the arrow keys, F11).
+
+Not in the macOS version yet: what the Linux version lacks (above), a menu bar of its own at the
+top of the screen (the menus are in the window, as on Windows), and Command-key shortcuts. A file
+you delete goes to the Trash, but undo (Ctrl+Shift+Z) cannot take it back out: drag it out of the
+Trash yourself.
 
 ## Why another file manager
 
@@ -108,7 +149,7 @@ programs).
   language), and Total Commander plugins (off until you add one; each runs in a process of its
   own).
 
-Not built: a macOS version (partly prepared), and a few menu items that are shown greyed.
+Not built: a few menu items that are shown greyed.
 
 ## Build from source
 
@@ -130,6 +171,9 @@ npm run dev
 - On Linux the same two commands work once [Tauri's packages](https://tauri.app/start/prerequisites/#linux)
   are installed (GTK 3 and WebKitGTK 4.1); `npm run installer` builds a .deb package and an
   AppImage there. `.github/workflows/` shows the exact steps on Ubuntu.
+- On macOS they work with Xcode's command line tools (`xcode-select --install`) and Rust;
+  `npm run installer` builds a disk image (.dmg) for the Mac it runs on. `.github/workflows/`
+  shows the exact steps there too.
 - The interface alone, in a browser with a made-up file system that never touches the disk:
   `npm run demo`, then http://localhost:1420.
 - Start folders can be given on the command line: `catamaran <left> [right]`.

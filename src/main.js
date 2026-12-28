@@ -68,13 +68,14 @@ import { chipText, chipTitle, cleanShare } from "./share-text.js";
 import { openShare } from "./sharedialog.js";
 import { resultText } from "./plan-text.js";
 import { driveText, isUnixPath, joinPath, lastName, parentDir, resolvePath as resolveTyped, samePath, splitLast, volumeRootOf } from "./paths.js";
-import { attrText, contextMenuItems, platformOf, propertyLines, unavailableCommands, unavailableOptions } from "./platform.js";
+import { altLettersOnMac, attrText, contextMenuItems, platformOf, propertyLines, unavailableCommands, unavailableOptions } from "./platform.js";
 
 // Outside Tauri (plain browser) or with ?demo, use fake data so the layout can be styled without the backend.
 const DEMO = !window.__TAURI__ || new URLSearchParams(location.search).has("demo");
 const call = DEMO ? demoInvoke : window.__TAURI__.core.invoke;
 /** "windows", "macos" or "linux" (platform.js); the demo can pretend with `?platform=linux`. */
 const PLATFORM = platformOf(navigator.userAgent, DEMO ? new URLSearchParams(location.search).get("platform") : null);
+altLettersOnMac(window, PLATFORM); // Option+N means Alt+N there, as on Windows; before every other key handler
 /** What only Windows can do, by command id, with the reason (platform.js). Empty on Windows. */
 const NOT_HERE = unavailableCommands(PLATFORM);
 const listen = DEMO ? demoListen : window.__TAURI__.event.listen;

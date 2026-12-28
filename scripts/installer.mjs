@@ -1,8 +1,10 @@
 // Builds the installer: catamaran.exe with catamaran-mcp.exe beside it, the two licence files and
-// the third-party notices. On Linux: the packages, with `catamaran` and `catamaran-mcp`.
+// the third-party notices. On Linux: the packages, with `catamaran` and `catamaran-mcp`. On
+// macOS: a disk image (.dmg) with Catamaran.app, which holds the same.
 //
 //   node scripts/installer.mjs            Windows: the NSIS setup program (installs for one user,
 //                                         no admin). Linux: a .deb package and an AppImage.
+//                                         macOS: a .dmg for the Mac it is built on.
 //   node scripts/installer.mjs nsis msi   the kinds named (Tauri's bundle names)
 //
 // The result is in src-tauri/target/release/bundle/. The MCP program is built first and handed to
@@ -40,7 +42,8 @@ if (!existsSync(cli)) {
   console.error("The Tauri command line isn't installed here: run npm install first.");
   process.exit(1);
 }
-run(process.execPath, [cli, "build", "--config", "tauri.bundle.conf.json", "--bundles", ...(kinds.length ? kinds : process.platform === "win32" ? ["nsis"] : ["deb", "appimage"])], tauriDir);
+const usual = { win32: ["nsis"], darwin: ["dmg"] }[process.platform] ?? ["deb", "appimage"];
+run(process.execPath, [cli, "build", "--config", "tauri.bundle.conf.json", "--bundles", ...(kinds.length ? kinds : usual)], tauriDir);
 
 console.log("\n== made");
 const bundle = join(tauriDir, "target", "release", "bundle");

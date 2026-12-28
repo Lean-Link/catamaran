@@ -897,13 +897,21 @@ mod tests {
         let info = &journal.list()[0];
         assert_eq!((info.kind, info.who.as_str(), info.what.as_str()), (Kind::Plan, "mcp: test", "Sort by year"));
         let report = journal.undo(id.expect("one entry")).unwrap();
-        assert_eq!(report.left, 0, "{:?}", report.notes);
+        // macOS gives nothing back out of its Trash: there the deleted file stays in it, and
+        // the undo says so.
+        let stays_binned = cfg!(target_os = "macos");
+        assert_eq!(report.left, u64::from(stays_binned), "{:?}", report.notes);
         for (name, text) in [("a.jpg", "a"), ("b.jpg", "b"), ("c.jpg", "c"), ("notes.txt", "notes"), ("old/x.txt", "x"), ("gone.tmp", "tmp")] {
+            if stays_binned && name == "gone.tmp" {
+                assert!(!root.join(name).exists() && report.notes.iter().any(|n| n.contains("gone.tmp") && n.contains("Trash")), "{:?}", report.notes);
+                continue;
+            }
             assert_eq!(fs::read_to_string(root.join(name)).unwrap(), text, "{name} is back");
         }
-        let mut left: Vec<String> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut left: Vec<String> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| !(stays_binned && n == "gone.tmp")).collect();
         left.sort();
-        assert_eq!(left, ["a.jpg", "b.jpg", "c.jpg", "gone.tmp", "notes.txt", "old"], "every folder the plan made is gone again");
+        let was: Vec<&str> = ["a.jpg", "b.jpg", "c.jpg", "gone.tmp", "notes.txt", "old"].into_iter().filter(|n| !(stays_binned && *n == "gone.tmp")).collect();
+        assert_eq!(left, was, "every folder the plan made is gone again");
         fs::remove_dir_all(&dir).unwrap();
     }
 

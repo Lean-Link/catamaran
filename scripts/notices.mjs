@@ -99,6 +99,11 @@ const lines = [
         "  under the LGPL); their sources are at https://packages.ubuntu.com. They are not part of this",
         "  source.",
       ]
+    : target.includes("apple")
+    ? [
+        "- **WebKit**: the window is drawn by the WebKit that is part of macOS, under Apple's own terms.",
+        "  Nothing of it is in the disk image, and it is not part of this source.",
+      ]
     : [
         "- **Microsoft Edge WebView2**: the installer may download Microsoft's WebView2 runtime, which is",
         "  under Microsoft's own terms. It is not part of this source.",

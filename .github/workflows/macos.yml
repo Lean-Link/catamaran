@@ -1,0 +1,110 @@
+# Builds and tests Catamaran on macOS, on GitHub's servers. Windows is where it is developed and
+# tested by hand; this run is what says whether a change still builds and passes its tests on a Mac.
+name: macOS
+
+on:
+  push:
+    branches: [main, macos-ci]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run of the older one.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.os }})
+    # Macs with an Apple processor, on the two macOS versions GitHub offers.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust (stable)
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustc --version
+          sw_vers
+
+      - uses: actions/setup-node@v7
+        with:
+          # The version the project is developed with: the PDF library in src/vendor uses
+          # Uint8Array.toHex, which Node 24 doesn't have.
+          node-version: 26
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.os }}
+          # Keep what was built also when a test fails: the next run then starts from it.
+          cache-on-failure: true
+
+      # Every step below runs even when one before it failed, so one run shows all that is wrong.
+      - name: Window tests (JavaScript)
+        if: always()
+        run: npm test
+
+      - name: Tests of the file engine and the MCP server
+        if: always()
+        working-directory: src-tauri
+        run: cargo test -p catamaran-core -p catamaran-mcp --no-fail-fast
+
+      # The SFTP client against the OpenSSH server that comes with macOS, which the script
+      # starts on 127.0.0.1 with keys of its own (the tests above use a server made of the
+      # client's own libraries).
+      - name: SFTP against an OpenSSH server
+        if: always()
+        run: bash scripts/sftp-openssh-test.sh
+
+      # The S3 client against a real store: MinIO's public playground, with the keys MinIO
+      # publishes for it. Its certificate is judged by the Mac's own store here. That server
+      # isn't ours and may be away, so this step never fails the run: its own line says how it went.
+      - name: S3 against MinIO's public playground (may be away)
+        if: always()
+        continue-on-error: true
+        run: bash scripts/s3-store-test.sh
+
+      - name: The app compiles
+        if: always()
+        working-directory: src-tauri
+        run: cargo check -p catamaran --all-targets
+
+      - name: Tests of the app
+        if: always()
+        working-directory: src-tauri
+        run: cargo test -p catamaran --no-fail-fast
+
+      # The program itself, started on the server's screen and used with the keyboard: a copy
+      # with F5, a look into an archive, a new folder with F7 (scripts/macos-smoke.sh). What it
+      # did is checked on disk, and a picture of the screen after each step is kept with the run.
+      - name: The app starts and works
+        if: always()
+        working-directory: src-tauri
+        run: |
+          # As `tauri build --debug` builds it: with the window's files inside the program.
+          cargo build -p catamaran --features tauri/custom-protocol
+          bash ../scripts/macos-smoke.sh target/debug/catamaran "$RUNNER_TEMP/macos-window"
+
+      - name: Keep the pictures of the window
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-window-${{ matrix.os }}
+          path: ${{ runner.temp }}/macos-window/
+          if-no-files-found: warn
+          retention-days: 7

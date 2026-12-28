@@ -16,6 +16,38 @@ export function platformOf(userAgent, override = null) {
   return "windows";
 }
 
+/**
+ * On a Mac the Option key (Alt) with a letter or a digit types another character: Option+N
+ * starts a "˜", Option+F is "ƒ". For the keys that mean Alt+letter (the menus' letters,
+ * shortcuts, the quick search) this gives the letter or digit back, from the key's place on
+ * the keyboard (as on a US keyboard). `null`: the key is left as it is.
+ */
+export function macAltKey(e) {
+  if (!e.altKey || e.metaKey) return null;
+  const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(e.code ?? "");
+  if (!m) return null;
+  return m[2] ?? (e.shiftKey ? m[1] : m[1].toLowerCase());
+}
+
+/**
+ * macOS only: every key press with Option reaches the window's key handlers as Alt+letter
+ * (`macAltKey`), except in a text field, where Option goes on typing its characters as in
+ * every Mac program. Call it before any other key handler is set up. Nothing happens elsewhere.
+ */
+export function altLettersOnMac(win, platform) {
+  if (platform !== "macos") return;
+  win.addEventListener(
+    "keydown",
+    (e) => {
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName ?? ""))) return;
+      const key = macAltKey(e);
+      if (key !== null && key !== e.key) Object.defineProperty(e, "key", { value: key });
+    },
+    true,
+  );
+}
+
 /** Permission bits as `ls -l` writes them: 0o755 -> `rwxr-xr-x` (with s / t for the special bits). */
 export function modeText(mode) {
   let out = "";

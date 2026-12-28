@@ -70,7 +70,8 @@ const DISC: [&str; 3] = ["iso9660", "udf", "cd9660"];
 /// seen from inside WSL.
 const NO_DEVICE: [&str; 4] = ["zfs", "9p", "drvfs", "virtiofs"];
 /// Where the system mounts things for itself: never a "drive".
-const SYSTEM_TREES: [&str; 13] = ["/proc", "/sys", "/dev", "/run", "/snap", "/boot", "/efi", "/var", "/usr", "/etc", "/tmp", "/nix", "/private"];
+/// (`/System` is macOS: its data, swap and start-up volumes are mounted under `/System/Volumes`.)
+const SYSTEM_TREES: [&str; 14] = ["/proc", "/sys", "/dev", "/run", "/snap", "/boot", "/efi", "/var", "/usr", "/etc", "/tmp", "/nix", "/private", "/System"];
 /// Where sticks, cards and network folders are mounted for the user.
 const USER_TREES: [&str; 4] = ["/media", "/run/media", "/mnt", "/Volumes"];
 
@@ -287,6 +288,36 @@ broken line
                 ("/tank/data", "data", "fixed"),
             ]
         );
+    }
+
+    /// What `getfsstat` gives on a Mac (macOS 15), written as a table: the system's own volumes
+    /// under `/System/Volumes`, a memory stick, a disk image and a network folder.
+    #[test]
+    fn a_mac_shows_its_root_and_what_is_under_volumes() {
+        let table = "\
+/dev/disk3s1s1 / apfs
+devfs /dev devfs
+/dev/disk3s6 /System/Volumes/VM apfs
+/dev/disk3s2 /System/Volumes/Preboot apfs
+/dev/disk3s4 /System/Volumes/Update apfs
+/dev/disk1s2 /System/Volumes/xarts apfs
+/dev/disk1s1 /System/Volumes/iSCPreboot apfs
+/dev/disk1s3 /System/Volumes/Hardware apfs
+/dev/disk3s5 /System/Volumes/Data apfs
+map\\040auto_home /System/Volumes/Data/home autofs
+/dev/disk4s1 /Volumes/STICK msdos
+/dev/disk5s1 /Volumes/Catamaran hfs
+//me@nas/docs /Volumes/docs smbfs
+/dev/disk3s3 /private/var/folders/zz/T/AppTranslocation/1234 apfs
+";
+        let mounts = parse_mounts(table);
+        let list = volumes(&mounts);
+        let shown: Vec<(&str, &str, &str)> = list.iter().map(|v| (v.root.as_str(), v.label.as_str(), v.kind)).collect();
+        assert_eq!(
+            shown,
+            [("/", "", "fixed"), ("/Volumes/Catamaran", "Catamaran", "removable"), ("/Volumes/STICK", "STICK", "removable"), ("/Volumes/docs", "docs", "network")]
+        );
+        assert_eq!(mount_of("/Users/me/x", &mounts).unwrap().dir, "/");
     }
 
     #[test]

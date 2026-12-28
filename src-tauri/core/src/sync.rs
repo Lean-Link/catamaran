@@ -280,7 +280,7 @@ fn delete(path: &Path, job: &mut Job) {
         Err(e) => return job.summary.fail(path, &e),
     };
     job.tick(path);
-    let gone = trash::delete(path);
+    let gone = crate::op_extra::to_trash(path);
     if gone.is_ok() {
         job.journal.trashed(path, meta.is_dir());
     }

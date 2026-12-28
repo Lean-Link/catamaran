@@ -22,7 +22,7 @@ Some files are made by scripts. Run the script when its input changed, and send 
   names any crate whose licence needs a look.
 - After changing the icon, `src-tauri/icons/icon.svg`: `npm run tauri icon src-tauri/icons/icon.svg`
   makes the icon files beside it (the app uses `32x32.png`, `128x128.png`, `128x128@2x.png`,
-  `icon.png` and `icon.ico`; delete the rest), then `scripts/installer-images.ps1` draws the two
+  `icon.png`, `icon.icns` (macOS) and `icon.ico`; delete the rest), then `scripts/installer-images.ps1` draws the two
   pictures of the Windows installer in `src-tauri/installer/`.
 - The README's pictures, `docs/images/demo.gif` and `plan.png`, after the interface changed in a
   way they show: `node scripts/record-demo.mjs` plays the story in the browser demo (it needs Edge

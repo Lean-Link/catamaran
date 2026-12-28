@@ -6,7 +6,10 @@
 // Rust then gives the main window the keyboard back.
 
 import { localize } from "./i18n.js";
+import { altLettersOnMac, platformOf } from "./platform.js";
 import { createLister } from "./viewer.js";
+
+altLettersOnMac(window, platformOf(navigator.userAgent)); // Option+F means Alt+F there; before every other key handler
 
 const { invoke } = window.__TAURI__.core;
 const { emitTo, listen } = window.__TAURI__.event;

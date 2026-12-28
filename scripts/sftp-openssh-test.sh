@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Runs the SFTP client against a real OpenSSH server (Linux): one that this script starts on
+# Runs the SFTP client against a real OpenSSH server (Linux, macOS): one that this script starts on
 # 127.0.0.1, as the user who runs it, with keys of its own in a folder that is deleted
 # afterwards. Nothing of the computer's own SSH setup is read or changed. The tests that run
 # everywhere use a server made of the same libraries as the client; this one says whether the
 # server that nearly everybody has understands it too.
 #
-#   scripts/sftp-openssh-test.sh        needs sshd (Debian/Ubuntu: sudo apt-get install openssh-server)
+#   scripts/sftp-openssh-test.sh        needs sshd (Debian/Ubuntu: sudo apt-get install openssh-server;
+#                                       macOS has it)
 set -euo pipefail
 cd "$(dirname "$0")/../src-tauri"
 
 sshd=$(command -v sshd || echo /usr/sbin/sshd)
 [ -x "$sshd" ] || { echo "There is no sshd on this computer"; exit 1; }
-# OpenSSH wants this folder, which otherwise the system's own SSH service makes.
-[ -d /run/sshd ] || sudo -n mkdir -p /run/sshd
+# On Linux OpenSSH wants this folder, which otherwise the system's own SSH service makes.
+[ "$(uname)" != Linux ] || [ -d /run/sshd ] || sudo -n mkdir -p /run/sshd
 
 work=$(mktemp -d)
 port=${SFTP_TEST_PORT:-22722}

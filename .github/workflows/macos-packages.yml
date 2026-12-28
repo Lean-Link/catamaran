@@ -1,0 +1,120 @@
+# Builds Catamaran's macOS package on GitHub's servers: a disk image (.dmg) with Catamaran.app,
+# one for Macs with an Apple processor and one for Macs with an Intel processor. Each is then
+# opened on the server, the app is copied out of it as a person would, and that copy is started
+# and used (scripts/macos-smoke.sh). The disk images are kept with the run; a release gets them
+# from there. They are not signed with an Apple developer certificate and not notarised: the
+# README says what a user has to do to open the app.
+name: macOS packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [macos-ci]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  packages:
+    name: Build and try the disk image (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Apple processor
+            runner: macos-15
+          - name: Intel processor
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust (stable)
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustc -vV
+          sw_vers
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: release
+
+      - name: Build the disk image
+        run: |
+          npm ci
+          node scripts/installer.mjs dmg
+          mkdir -p "$RUNNER_TEMP/packages"
+          cp src-tauri/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP/packages/"
+          cp THIRD-PARTY-NOTICES.md "$RUNNER_TEMP/packages/THIRD-PARTY-NOTICES-macos-$(uname -m).md"
+          cd "$RUNNER_TEMP/packages" && shasum -a 256 *.dmg | tee "SHA256SUMS-$(uname -m).txt" && ls -l
+
+      # As a person does it: open the disk image, drag Catamaran to Applications, eject.
+      - name: Open the disk image and copy the app to Applications
+        run: |
+          dmg="$(ls "$RUNNER_TEMP"/packages/*.dmg)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/volume" "$dmg"
+          ls -la "$RUNNER_TEMP/volume"
+          cp -R "$RUNNER_TEMP/volume/Catamaran.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/volume"
+
+      - name: What the app holds
+        run: |
+          app=/Applications/Catamaran.app
+          find "$app" -maxdepth 3 | sort
+          plutil -p "$app/Contents/Info.plist"
+          for program in catamaran catamaran-mcp; do echo "$program is built for: $(lipo -archs "$app/Contents/MacOS/$program")"; done
+          "$app/Contents/MacOS/catamaran-mcp" --help | head -5
+          echo "--- how it is signed (not with a developer certificate):"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=2 "$app" 2>&1
+          echo "--- what macOS would say of it after a download (expected: rejected):"
+          spctl --assess --type execute -vv "$app" 2>&1 || true
+
+      - name: Use the app from Applications
+        run: bash scripts/macos-smoke.sh /Applications/Catamaran.app "$RUNNER_TEMP/pictures/$(uname -m)"
+
+      # Started the way a double click starts it, with this server's own home folder.
+      - name: Start the app as a double click does
+        if: always()
+        run: |
+          open /Applications/Catamaran.app
+          for _ in $(seq 1 30); do pgrep -x catamaran >/dev/null && break; sleep 1; done
+          sleep 10
+          pgrep -lx catamaran
+          mkdir -p "$RUNNER_TEMP/pictures/$(uname -m)"
+          screencapture -x "$RUNNER_TEMP/pictures/$(uname -m)/8-started-by-open.png" || true
+          osascript -e 'tell application "Catamaran" to quit' || pkill -x catamaran || true
+
+      - name: Keep the disk image
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-package-${{ matrix.runner }}
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-package-pictures-${{ matrix.runner }}
+          path: ${{ runner.temp }}/pictures/
+          if-no-files-found: warn
+          retention-days: 7

@@ -66,6 +66,25 @@ fn is_hidden(_meta: &fs::Metadata) -> bool {
     false
 }
 
+/// Moves a file or a folder to the Recycle Bin (macOS and Linux: the Trash). On macOS the system
+/// itself is asked, not the Finder: asking the Finder makes macOS ask the user first whether
+/// Catamaran may control it, starts a script for every file and plays a sound each time. The
+/// price: on some macOS versions the Finder then has no "Put Back" for the item, which can
+/// still be dragged out of the Trash.
+pub fn to_trash(path: &Path) -> Result<(), trash::Error> {
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        let mut bin = trash::TrashContext::new();
+        bin.set_delete_method(DeleteMethod::NsFileManager);
+        bin.delete(path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        trash::delete(path)
+    }
+}
+
 /// Copies a file with its modified date. Windows' own copy keeps the date. Elsewhere `fs::copy`
 /// keeps the permissions only, and a copy dated "now" would look newer than its original to
 /// Synchronize Dirs and to "overwrite older".
