@@ -21,7 +21,7 @@ import { openBarEditor } from "./bareditor.js";
 import { createQueue } from "./queue.js";
 import { transferPaths } from "./lanes.js";
 import { menuDialog } from "./menueditor.js";
-import { ftpParts, ftpPath, ftpShown, isFtp } from "./ftp.js";
+import { ftpParts, ftpPath, ftpShown, isFtp, protocolOf } from "./ftp.js";
 import { createFtp } from "./ftpui.js";
 import { COMPUTER, NET, isPlace, placeListing, placeTitle } from "./places.js";
 import { cleanEntries, customMenus, flattenMenus, parseTitle, toMenu } from "./startmenu.js";
@@ -35,6 +35,7 @@ import { chooseTexts, localize, parseLanguage, t } from "./i18n.js";
 import { setLanguageHost } from "./languageeditor.js";
 import { cleanPlugins, forRust, packerExtensions, pluginFields } from "./plugins.js";
 import { setPluginHost } from "./pluginseditor.js";
+import { setLoginsHost } from "./logins.js";
 import { setPluginFields } from "./columns.js";
 import { associateDialog, commandFor, internalAssociationsDialog } from "./associations.js";
 import { cleanFrequent, mostUsed, onDrive, visit } from "./frequent.js";
@@ -1672,7 +1673,7 @@ const destDirOf = (p, o) => (o.feed || noDisk(o) ? realDir(p) : o.path);
 async function updateDriveInfo(p) {
   const token = ++p.spaceToken;
   if (offDisk(p.path)) {
-    p.driveInfoEl.textContent = p.driveInfoEl.title = isFtp(p.path) ? (ftpParts(p.path).name.startsWith("@") ? "Plugin" : "FTP") : "";
+    p.driveInfoEl.textContent = p.driveInfoEl.title = isFtp(p.path) ? (ftpParts(p.path).name.startsWith("@") ? "Plugin" : protocolOf(ftpParts(p.path).name).toUpperCase()) : "";
     return;
   }
   try {
@@ -3681,6 +3682,7 @@ async function applyLanguage() {
   return true;
 }
 setPluginHost({ call, errText, isOn: () => settings.plugins.on });
+setLoginsHost({ call, errText, settings, saveSettings: () => saveSettings() });
 
 // ---------- Net menu ----------
 
@@ -5582,7 +5584,7 @@ function fillDrives() {
       o.title = d.label ? `${d.root}  ${d.label}` : d.root;
       return o;
     });
-    const servers = [...ftp.names().map((name) => new Option(`[-ftp-] ${name}`, ftpPath(name))), ...ftp.places().map((name) => new Option(`[-\\\\\\-] ${name.slice(1)}`, ftpPath(name)))];
+    const servers = [...ftp.names().map((name) => new Option(`[-${protocolOf(name)}-] ${name}`, ftpPath(name))), ...ftp.places().map((name) => new Option(`[-\\\\\\-] ${name.slice(1)}`, ftpPath(name)))];
     // At the end, as in the original: Computer, Docs, Net.
     p.driveSel.replaceChildren(...options, ...servers, places,
       new Option("[-+-] Computer", COMPUTER), new Option("[-*-] Docs", "special:documents"),

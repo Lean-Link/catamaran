@@ -97,7 +97,7 @@ fn persist<T>(s: &mut Session, job: &mut Job, mut work: impl FnMut(&mut Client, 
         if job.cancelled() {
             return Err(Fail::Cancelled);
         }
-        if s.client.as_ref().is_none_or(|c| c.ctl.is_none()) {
+        if s.client.as_ref().is_none_or(|c| !c.connected()) {
             s.client = None;
         }
         let result = match &mut s.client {
@@ -237,7 +237,6 @@ fn fetch_file(s: &mut Session, item: &Remote, part: &Path, job: &mut Job) -> Don
     let shown = Path::new(&item.path).to_path_buf();
     let mut no_rest = false;
     let result = persist(s, job, |c, job| {
-        c.mode(text)?;
         if have > 0 && (text || no_rest) {
             have = 0; // text changes its length on the way
         }
@@ -245,7 +244,7 @@ fn fetch_file(s: &mut Session, item: &Remote, part: &Path, job: &mut Job) -> Don
         out.seek(SeekFrom::Start(have)).map_err(local)?;
         let cancel = job.cancel_flag();
         let start = have;
-        let done = c.receive(&format!("RETR {}", item.path), start, cancel, &mut |bytes| {
+        let done = c.fetch(&item.path, start, text, cancel, &mut |bytes| {
             out.write_all(bytes).map_err(local)?;
             have += bytes.len() as u64;
             job.summary.bytes = before + have;
@@ -490,16 +489,15 @@ fn send_file(s: &mut Session, source: &Path, target: &str, job: &mut Job) -> Don
     let mut sent = 0u64;
     let result = persist(s, job, |c, job| {
         let mut start = 0;
-        if !first && !text && !no_rest {
+        if !first && !text && !no_rest && c.appends() {
             start = c.size(target).unwrap_or(0).min(sent);
         }
         first = false;
-        c.mode(text)?;
         from.seek(SeekFrom::Start(start)).map_err(local)?;
         sent = start;
         let cancel = job.cancel_flag();
         let mut lines = CrLf::default();
-        let done = c.store(&format!("STOR {target}"), start, cancel, &mut |buf| {
+        let done = c.send(target, start, text, cancel, &mut |buf| {
             // Room for the line ends that text gets.
             let half = buf.len() / 2;
             let n = from.read(if text { &mut buf[..half] } else { &mut *buf }).map_err(local)?;

@@ -6,6 +6,7 @@
 import { el, openModal, closeModal } from "./dialog.js";
 import { t } from "./i18n.js";
 import { languageEditor } from "./languageeditor.js";
+import { loginsEditor } from "./logins.js";
 import { pluginsEditor } from "./pluginseditor.js";
 import { COLOR_FIELDS, contrast, defaultColors, effectiveMode, normalizeHex } from "./colors.js";
 import { fileColorsEditor, otherColorsEditor } from "./coloreditors.js";
@@ -203,6 +204,7 @@ export const PAGES = [
       number("ftp.delay", "Pause between them", 0, 3600, "s"),
       number("ftp.stall", "Reconnect and go on when no data comes for", 5, 3600, "s"),
       check("ftp.passive", "Passive mode by default (needed behind most routers and firewalls)")),
+    group("Saved logins", custom(loginsEditor)),
     group("Transfers",
       radio("ftp.mode", "", [["binary", "Binary: files stay as they are"], ["text", "Text: line ends are converted"], ["auto", "By type: these as text, all others binary"]]),
       text("ftp.textFiles", "Text files", "*.txt; *.htm"),

@@ -212,6 +212,27 @@ fn logins() {
     assert_eq!(waits, 1);
 }
 
+/// Windows' own TLS, against the test server's certificate, which Windows doesn't trust. (The
+/// TLS library of the other systems has its tests in ftps.rs.)
+#[cfg(windows)]
+#[test]
+fn encrypted_with_windows_own_tls() {
+    for versions in [&["1.2"][..], &["1.2", "1.3"]] {
+        let t = Scratch::new();
+        let (config, print) = ftpd::certificate(versions);
+        // As vsftpd and ProFTPD: no data connection that isn't resumed from the control one.
+        let d = Ftpd::start(&t.server(), Manner { tls: Some(config), reuse: true, ..Manner::default() });
+        let server = Server { tls: true, ..login(&d) };
+        let no = AtomicBool::new(false);
+        let Err(Fail::Certificate { fingerprint, reason }) = Session::connect(server.clone(), &no, &mut |_, _| {}) else { panic!("an untrusted certificate was accepted") };
+        println!("{fingerprint}: {reason}");
+        assert_eq!(fingerprint, print);
+        assert_eq!(d.saw("USER"), 0);
+        whole_tree(&d, Server { trusted: Some(fingerprint), ..server }, &t.here());
+        assert!(d.data.lock().unwrap().iter().all(|k| k.ends_with("resumed")), "{versions:?}: {:?}", d.data.lock().unwrap());
+    }
+}
+
 /// By hand: `scripts/ftp-test-server.py` with a certificate on port 2990, serving a folder with
 /// an `a.txt`; Windows doesn't trust that certificate.
 #[test]

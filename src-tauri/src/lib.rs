@@ -74,6 +74,7 @@ pub fn run() {
         .manage(viewer::Finds::default())
         .manage(dragdrop::Answer::default())
         .manage(ftp::Connections::default())
+        .manage(ftp::Saved::default())
         .manage(plugins::Places::default())
         .manage(control::ControlState::default())
         // F3 image mode: pictures load from dpimg URLs (viewer::view_image_url), read on a
@@ -230,6 +231,12 @@ pub fn run() {
             ftp::ftp_file_stamp,
             ftp::ftp_read_list,
             ftp::ftp_rename_password,
+            ftp::logins_state,
+            ftp::logins_unlock,
+            ftp::logins_lock,
+            ftp::logins_names,
+            ftp::logins_change_master,
+            ftp::logins_delete_all,
             dragdrop::folders_among,
             dragdrop::drag_answer,
             dragdrop::drag_files,

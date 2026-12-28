@@ -1,10 +1,13 @@
-//! Net > FTP: a small FTP client (RFC 959, 2389, 2428, 3659; TLS as in RFC 4217). `Client` is one
-//! control connection, `Session` one that reconnects; copying whole folders is in `ops`.
+//! Net > FTP: a small FTP client (RFC 959, 2389, 2428, 3659; TLS as in RFC 4217), and SFTP beside
+//! it (`sftp`). `Client` is one connection of either kind, `Session` one that reconnects; copying
+//! whole folders is in `ops` and is the same for both.
 //!
 //! The password is only in memory here, and never in a message or the log.
 
 pub mod list;
 pub mod ops;
+mod s3;
+mod sftp;
 mod stream;
 
 use crate::file_ops::{ErrorKind, OpError};
@@ -17,18 +20,38 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use stream::{Stream, Tls, TlsError};
 
+/// What is spoken with the server.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    #[default]
+    Ftp,
+    /// Files over SSH.
+    Sftp,
+    /// An object store that speaks Amazon's S3 protocol.
+    S3,
+}
+
 /// Where to connect and how, from the connection's settings and Options > FTP.
 #[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Server {
+    pub protocol: Protocol,
     pub host: String,
     pub port: u16,
-    /// Empty: anonymous.
+    /// Empty: anonymous with FTP, this computer's user name with SFTP. With S3: the access key.
     pub user: String,
+    /// With SFTP and a key file: the key's passphrase. With S3: the secret key.
     pub password: String,
-    /// Encrypts commands and data (explicit TLS, "AUTH TLS").
+    /// S3: the region that requests are signed for. Empty: the one in the address, or
+    /// "us-east-1".
+    pub region: String,
+    /// SFTP: a private key to log in with. Empty: the user's own keys in `~/.ssh`.
+    pub key_file: String,
+    /// Encrypts commands and data (explicit TLS, "AUTH TLS"). With S3: HTTPS, not HTTP.
     pub tls: bool,
-    /// SHA-256 fingerprint of a certificate accepted although Windows doesn't trust it.
+    /// SHA-256 fingerprint of a certificate accepted although the system doesn't trust it; with
+    /// SFTP, of the server's key (`SHA256:…`, as `ssh` shows it).
     pub trusted: Option<String>,
     pub passive: bool,
     /// Ports to listen on without passive mode, and the address to tell the server.
@@ -53,10 +76,13 @@ pub struct Server {
 impl Default for Server {
     fn default() -> Self {
         Self {
+            protocol: Protocol::Ftp,
             host: String::new(),
             port: 21,
             user: String::new(),
             password: String::new(),
+            region: String::new(),
+            key_file: String::new(),
             tls: false,
             trusted: None,
             passive: true,
@@ -75,7 +101,12 @@ impl Default for Server {
 }
 
 impl Server {
+    /// Whether `name` is copied as text. Only FTP has a text mode: elsewhere every file goes as
+    /// it is.
     fn is_text(&self, name: &str) -> bool {
+        if self.protocol != Protocol::Ftp {
+            return false;
+        }
         let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
         self.text.iter().any(|t| t == "*" || t.eq_ignore_ascii_case(ext))
     }
@@ -85,7 +116,7 @@ impl Server {
 pub enum Fail {
     /// The connection is gone or silent: worth another try.
     Lost(String),
-    /// The server's refusal.
+    /// The server's refusal: FTP's reply code, or one of SFTP's two below.
     Refused { code: u16, text: String },
     Login(String),
     Certificate { fingerprint: String, reason: String },
@@ -95,6 +126,11 @@ pub enum Fail {
 }
 
 type Done<T> = Result<T, Fail>;
+
+/// `Fail::Refused` codes of SFTP, whose refusals have no FTP reply code: "no such file", and
+/// every other one.
+const NO_SUCH_FILE: u16 = 2;
+const REFUSED: u16 = 4;
 
 impl From<io::Error> for Fail {
     fn from(e: io::Error) -> Self {
@@ -109,7 +145,9 @@ impl From<io::Error> for Fail {
 impl From<Fail> for OpError {
     fn from(f: Fail) -> Self {
         match f {
-            Fail::Lost(m) => Self::new(ErrorKind::Other, format!("FTP: {m}")),
+            Fail::Lost(m) => Self::new(ErrorKind::Other, format!("The server: {m}")),
+            Fail::Refused { code: NO_SUCH_FILE, text } => Self::new(ErrorKind::NotFound, format!("The server refused: {text}")),
+            Fail::Refused { code: REFUSED, text } => Self::new(ErrorKind::Other, format!("The server refused: {text}")),
             Fail::Refused { code, text } => Self::new(if code == 550 { ErrorKind::NotFound } else { ErrorKind::Other }, format!("The server refused: {code} {text}")),
             Fail::Login(text) => Self::new(ErrorKind::Password, format!("The server refused the login: {text}")),
             Fail::Certificate { fingerprint, reason } => Self::new(ErrorKind::Certificate, format!("{fingerprint}\n{reason}")),
@@ -124,6 +162,11 @@ struct Reply {
     text: String,
 }
 
+/// For the tests on Windows: FTP's encryption with the TLS library that the other systems use,
+/// instead of Windows' own.
+#[doc(hidden)]
+pub static PORTABLE_TLS: AtomicBool = AtomicBool::new(false);
+
 /// How long a reply may take.
 const PATIENCE: Duration = Duration::from_secs(30);
 /// Reads of data wake up this often to look for Cancel.
@@ -131,7 +174,124 @@ const PULSE: Duration = Duration::from_millis(300);
 const MAX_REPLY: usize = 1 << 20;
 const MAX_LISTING: usize = 256 << 20;
 
-pub struct Client {
+/// A connection of any kind, with the calls they share.
+pub enum Client {
+    Ftp(Box<FtpClient>),
+    Sftp(Box<sftp::SftpClient>),
+    S3(Box<s3::S3Client>),
+}
+
+/// The same call on whichever client it is.
+macro_rules! either {
+    ($self:ident, $c:ident => $call:expr) => {
+        match $self {
+            Client::Ftp($c) => $call,
+            Client::Sftp($c) => $call,
+            Client::S3($c) => $call,
+        }
+    };
+}
+
+impl Client {
+    /// Connects and logs in.
+    pub fn connect(server: &Server) -> Done<Self> {
+        Ok(match server.protocol {
+            Protocol::Ftp => Self::Ftp(Box::new(FtpClient::connect(server)?)),
+            Protocol::Sftp => Self::Sftp(Box::new(sftp::SftpClient::connect(server)?)),
+            Protocol::S3 => Self::S3(Box::new(s3::S3Client::connect(server)?)),
+        })
+    }
+
+    /// Whether an upload that broke off can go on after what the server has. An S3 store has
+    /// nothing of a file until it has all of it.
+    pub fn appends(&self) -> bool {
+        !matches!(self, Self::S3(_))
+    }
+
+    /// False after the connection broke.
+    pub fn connected(&self) -> bool {
+        match self {
+            Self::Ftp(c) => c.ctl.is_some(),
+            Self::Sftp(c) => c.connected(),
+            // Every call is a request of its own: nothing to lose between them.
+            Self::S3(_) => true,
+        }
+    }
+
+    fn set_hidden(&mut self, show: bool) {
+        match self {
+            Self::Ftp(c) => c.server.hidden = show,
+            Self::Sftp(c) => c.set_hidden(show),
+            Self::S3(c) => c.set_hidden(show),
+        }
+    }
+
+    /// The folder the server puts us in.
+    pub fn home(&mut self) -> Done<String> {
+        either!(self, c => c.home())
+    }
+
+    /// The items of `dir`.
+    pub fn list(&mut self, dir: &str, cancel: &AtomicBool) -> Done<Vec<Item>> {
+        either!(self, c => c.list(dir, cancel))
+    }
+
+    /// Gives the file's bytes from `offset` on to `take`; `text`: with FTP's text mode.
+    pub fn fetch(&mut self, path: &str, offset: u64, text: bool, cancel: &AtomicBool, take: &mut dyn FnMut(&[u8]) -> Done<()>) -> Done<()> {
+        match self {
+            Self::Ftp(c) => {
+                c.mode(text)?;
+                c.receive(&format!("RETR {path}"), offset, cancel, take)
+            }
+            Self::Sftp(c) => c.fetch(path, offset, cancel, take),
+            Self::S3(c) => c.fetch(path, offset, cancel, take),
+        }
+    }
+
+    /// Writes what `give` puts into the buffer (0: the end) to the file, from `offset` on.
+    pub fn send(&mut self, path: &str, offset: u64, text: bool, cancel: &AtomicBool, give: &mut dyn FnMut(&mut [u8]) -> Done<usize>) -> Done<()> {
+        match self {
+            Self::Ftp(c) => {
+                c.mode(text)?;
+                c.store(&format!("STOR {path}"), offset, cancel, give)
+            }
+            Self::Sftp(c) => c.send(path, offset, cancel, give),
+            Self::S3(c) => c.send(path, offset, cancel, give),
+        }
+    }
+
+    pub fn make_folder(&mut self, path: &str) -> Done<()> {
+        either!(self, c => c.make_folder(path))
+    }
+
+    pub fn delete_file(&mut self, path: &str) -> Done<()> {
+        either!(self, c => c.delete_file(path))
+    }
+
+    pub fn delete_folder(&mut self, path: &str) -> Done<()> {
+        either!(self, c => c.delete_folder(path))
+    }
+
+    pub fn rename(&mut self, from: &str, to: &str) -> Done<()> {
+        either!(self, c => c.rename(from, to))
+    }
+
+    pub fn size(&mut self, path: &str) -> Done<u64> {
+        either!(self, c => c.size(path))
+    }
+
+    /// Gives an uploaded file its date, if the server can.
+    pub fn set_modified(&mut self, path: &str, ms: i64) -> Done<()> {
+        either!(self, c => c.set_modified(path, ms))
+    }
+
+    pub fn quit(&mut self) {
+        either!(self, c => c.quit())
+    }
+}
+
+/// One FTP control connection.
+pub struct FtpClient {
     server: Server,
     /// None after the connection broke.
     ctl: Option<Stream>,
@@ -146,7 +306,7 @@ pub struct Client {
     log: Option<std::fs::File>,
 }
 
-impl Client {
+impl FtpClient {
     /// Connects and logs in.
     pub fn connect(server: &Server) -> Done<Self> {
         let mut found = (server.host.as_str(), server.port).to_socket_addrs().map_err(|_| {
@@ -682,7 +842,7 @@ impl Session {
 
     /// Runs `work`; if the connection turns out to be gone, connects and runs it once more.
     pub fn run<T>(&mut self, cancel: &AtomicBool, mut work: impl FnMut(&mut Client) -> Done<T>) -> Done<T> {
-        let fresh = self.client.as_ref().is_none_or(|c| c.ctl.is_none());
+        let fresh = self.client.as_ref().is_none_or(|c| !c.connected());
         if fresh {
             self.client = Some(Client::connect(&self.server)?);
         }
@@ -698,7 +858,7 @@ impl Session {
     pub fn show_hidden(&mut self, show: bool) {
         self.server.hidden = show;
         if let Some(c) = &mut self.client {
-            c.server.hidden = show;
+            c.set_hidden(show);
         }
     }
 

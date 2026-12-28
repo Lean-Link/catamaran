@@ -2,7 +2,8 @@
 // The rules without a window are in ftp.js, the client is in Rust (ftp.rs).
 
 import { ask, el, progress } from "./dialog.js";
-import { cleanConnections, cleanName, freeName, ftpParent, ftpParts, ftpPath, ftpShown, ftpTyped, isFtp, parseAddress, parseDownloadList, serverFor } from "./ftp.js";
+import { cleanConnections, cleanName, defaultPort, freeName, ftpParent, ftpParts, ftpPath, ftpShown, ftpTyped, isFtp, noteProtocol, parseAddress, parseDownloadList, protocolNamed, serverFor, whereShown } from "./ftp.js";
+import { loginsReady, unlock, unlockFor } from "./logins.js";
 import { modal } from "./packdialog.js";
 import { PLACE, placesOf } from "./plugins.js";
 
@@ -24,7 +25,10 @@ export function createFtp(app) {
   async function connect(conn, password = "") {
     const had = open.get(conn.name);
     if (had) return had;
+    noteProtocol(conn.name, conn.protocol);
     let save = false;
+    // A saved password needs the saved logins open. Left locked, the password is asked for instead.
+    if (conn.savedPassword && !password) await unlockFor(conn.name).catch(() => {});
     for (;;) {
       const prog = progress(`Connecting to ${conn.host}…`, () => call("ftp_cancel_connect").catch(() => {}));
       const unlisten = await app.listen?.("ftp-wait", ({ payload: [attempt, why] }) => prog.update(`${why}\nAttempt ${attempt} of ${settings.ftp.retries}…`));
@@ -45,7 +49,8 @@ export function createFtp(app) {
       if (error?.kind === "certificate") {
         if (!(await trust(conn, error.message))) return null;
       } else if (error?.kind === "password") {
-        const answer = await login(conn, error.message, !!password || conn.savedPassword);
+        // Over SSH the reason is always worth reading: a key that was refused, a passphrase that is needed.
+        const answer = await login(conn, error.message, !!password || conn.savedPassword || conn.protocol === "sftp" || (conn.protocol === "s3" && !!conn.user));
         if (!answer) return null;
         ({ password, save } = answer);
         conn.user = answer.user;
@@ -58,6 +63,7 @@ export function createFtp(app) {
 
   async function keepPassword(conn, password) {
     try {
+      if (!(await (password ? unlock() : loginsReady()))) return void flash(app.active(), "Not saved: the saved logins stayed locked");
       await call("ftp_save_password", { name: conn.name, password });
       conn.savedPassword = password !== "";
       app.saveSettings();
@@ -66,13 +72,19 @@ export function createFtp(app) {
     }
   }
 
-  /** The server's certificate isn't one Windows trusts: the user decides, and it is remembered. */
+  /**
+   * The server's certificate isn't one this computer trusts, or (SFTP) its key isn't known: the user
+   * decides, and it is remembered.
+   */
   async function trust(conn, message) {
     const [fingerprint, why] = message.split("\n");
     const reason = why?.replace(/\s*\(os error [^)]*\)\s*$/, "").replace(/\.$/, "");
+    const sftp = conn.protocol === "sftp";
     const ok = await ask({
-      title: conn.trusted ? "The server's certificate has changed" : "Unknown certificate",
-      message: `Windows doesn't trust the certificate of ${conn.host}: ${reason}. Somebody could be pretending to be this server. Connect only if this fingerprint is the server's:`,
+      title: sftp ? (conn.trusted || /^WARNING/.test(reason ?? "") ? "The server's key has changed" : "Unknown server") : conn.trusted ? "The server's certificate has changed" : "Unknown certificate",
+      message: sftp
+        ? `${conn.host} shows the key below. ${reason}. Connect only if this fingerprint is the server's:`
+        : `This computer doesn't trust the certificate of ${conn.host}: ${reason}. Somebody could be pretending to be this server. Connect only if this fingerprint is the server's:`,
       detail: [fingerprint],
       wide: true,
       buttons: [{ label: "Connect and trust it", value: true, kind: "danger" }, { label: "Cancel", value: null }],
@@ -89,9 +101,16 @@ export function createFtp(app) {
     const box = el("input", { type: "checkbox", checked });
     return [box, el("label", { className: "pack-check" }, box, label)];
   };
+  /** Shows the nodes or takes them out of the dialog (rows have a layout of their own, which `hidden` loses to). */
+  const showIf = (show, ...nodes) => nodes.forEach((n) => (n.style.display = show ? "" : "none"));
+  /**
+   * The primary button is the form's submit button, so that Enter in any field presses it: its
+   * `run` must be what the form is given as `submit` (a form with several fields and no submit
+   * button ignores Enter).
+   */
   const buttons = (...list) => el("div", { className: "buttons" }, ...list.map(([label, run, kind = ""]) => {
-    const b = el("button", { type: "button", textContent: label, className: kind });
-    b.addEventListener("click", run);
+    const b = el("button", { type: kind === "primary" ? "submit" : "button", textContent: label, className: kind });
+    if (kind !== "primary") b.addEventListener("click", run);
     return b;
   }));
   const form = (title, submit, ...nodes) => {
@@ -104,15 +123,18 @@ export function createFtp(app) {
   };
 
   const login = (conn, why, again) => modal((finish) => {
-    const user = field("text", conn.user, "User name", { placeholder: "anonymous" });
-    const secret = field("password", "", "Password", { autocomplete: "new-password" });
-    const [save, saveRow] = check("Save the password (Windows Credential Manager)", false);
+    const [sftp, s3] = [conn.protocol === "sftp", conn.protocol === "s3"];
+    const user = field("text", conn.user, s3 ? "Access key" : "User name", { placeholder: s3 ? "" : sftp ? "your user name on the server" : "anonymous" });
+    const secret = field("password", "", s3 ? "Secret key" : "Password", { autocomplete: "new-password" });
+    const [save, saveRow] = check(s3 ? "Save the secret key (encrypted, under your master password)" : "Save the password (encrypted, under your master password)", false);
     save.disabled = !connections().some((c) => c.name === conn.name);
     (conn.user ? secret : user).dataset.first = "";
     const done = () => finish({ user: user.value.trim(), password: secret.value, save: save.checked });
-    return form(`Log in to ${conn.host}`, done, el("p", { textContent: again ? why : "The server wants a password." }),
-      conn.tls ? "" : el("p", { className: "opt-muted", textContent: "This connection isn't encrypted: the password can be read on the way." }),
-      row("User name:", user), row("Password:", secret), saveRow,
+    return form(`Log in to ${conn.host}`, done, el("p", { textContent: again ? why : s3 ? "The store wants your access key and its secret key." : "The server wants a password." }),
+      // A store never sees the secret key: it only signs what is sent.
+      conn.tls || sftp || s3 ? "" : el("p", { className: "opt-muted", textContent: "This connection isn't encrypted: the password can be read on the way." }),
+      sftp && conn.keyFile ? el("p", { className: "opt-muted", textContent: "With a key file, the password is the key's passphrase." }) : "",
+      row(s3 ? "Access key:" : "User name:", user), row(s3 ? "Secret key:" : "Password:", secret), saveRow,
       buttons(["Log in", done, "primary"], ["Cancel", () => finish(null)]));
   });
 
@@ -140,7 +162,7 @@ export function createFtp(app) {
         const draw = () => {
           box.replaceChildren(...list.map((c, i) => {
             const li = el("li", { className: i === sel ? "sel" : "", textContent: `${c.name}${open.has(c.name) ? "  (connected)" : ""}` });
-            li.append(el("small", { textContent: `${c.user || "anonymous"}@${c.host}${c.port === 21 ? "" : `:${c.port}`}` }));
+            li.append(el("small", { textContent: whereShown(c) }));
             li.addEventListener("mousedown", () => { sel = i; draw(); });
             li.addEventListener("dblclick", () => finish("connect"));
             return li;
@@ -159,7 +181,7 @@ export function createFtp(app) {
         const row = buttons(["Connect", () => finish("connect"), "primary"], ["New connection…", () => finish("new")], ["New address…", () => finish("url")],
           ["Duplicate", () => finish("copy")], ["Edit…", () => finish("edit")], ["Delete…", () => finish("delete")], ["Cancel", () => finish(null)]);
         const needSel = ["Connect", "Duplicate", "Edit…", "Delete…"].map((t) => [...row.children].find((b) => b.textContent === t));
-        const dlg = form("Connect to FTP server", () => {}, el("div", { className: "ftp-body" }, box, row));
+        const dlg = form("Connect to a server (FTP, SFTP, S3)", () => finish("connect"), el("div", { className: "ftp-body" }, box, row));
         draw();
         return dlg;
       });
@@ -194,62 +216,116 @@ export function createFtp(app) {
   const editDialog = (c, existing) => modal((finish) => {
     const name = field("text", c?.name ?? "", "Name");
     name.dataset.first = "";
-    const host = field("text", c ? c.host + (c.port === 21 ? "" : `:${c.port}`) : "", "Server", { placeholder: "ftp.example.org or ftp.example.org:2121" });
-    const user = field("text", c?.user ?? "", "User name", { placeholder: "anonymous" });
+    const kind = el("select", { ariaLabel: "Protocol" },
+      el("option", { value: "ftp", textContent: "FTP" }), el("option", { value: "sftp", textContent: "SFTP (files over SSH)" }), el("option", { value: "s3", textContent: "S3 (Amazon S3 and stores like it)" }));
+    kind.value = protocolNamed(c?.protocol);
+    const host = field("text", c ? c.host + (c.port === defaultPort(c.protocol) ? "" : `:${c.port}`) : "", "Server");
+    const user = field("text", c?.user ?? "", "User name");
     const secret = field("password", "", "Password", { autocomplete: "new-password", placeholder: c?.savedPassword ? "saved (type to change it)" : "empty: ask when connecting" });
     const [forget, forgetRow] = check("Forget the saved password", false);
     const [tls, tlsRow] = check("Encrypt (FTP over TLS)", c?.tls ?? true);
+    const [https, httpsRow] = check("Encrypt (HTTPS)", c?.protocol === "s3" ? c.tls : true);
+    const region = field("text", c?.region ?? "", "Region", { placeholder: "empty: from the address, or the store says it" });
+    const regionRow = row("Region:", region);
+    const userRow = row("User name:", user);
+    const secretRow = row("Password:", secret);
+    const [forgetNote, keptNote] = [forgetRow.lastChild, el("p", { className: "opt-muted" })];
     const [passive, passiveRow] = check("Passive mode (needed behind most routers and firewalls)", c?.passive ?? settings.ftp.passive);
+    const key = field("text", c?.keyFile ?? "", "Key file", { placeholder: "empty: your own keys in ~/.ssh, then the password" });
+    const browse = el("button", { type: "button", textContent: "…", title: "Choose the key file", ariaLabel: "Choose the key file" });
+    browse.addEventListener("click", async () => {
+      const file = await app.pickFile({ title: "SFTP: private key file" });
+      if (file) key.value = file;
+    });
+    const keyRow = row("Key file:", key, browse);
+    const keyNote = el("p", { className: "opt-muted", textContent: "A private key in OpenSSH or PuTTY (.ppk) form. If it has a passphrase, that is the password above." });
     const remote = field("text", c?.remoteDir ?? "", "Folder on the server", { placeholder: "the server's own choice" });
     const local = field("text", c?.localDir ?? "", "Local folder", { placeholder: "leave the other panel as it is" });
     const problem = el("p", { className: "pack-problem", role: "alert" });
+    /** What belongs to the chosen protocol is shown, the rest hidden. */
+    const fit = () => {
+      const [sftp, s3] = [kind.value === "sftp", kind.value === "s3"];
+      showIf(!sftp && !s3, tlsRow, passiveRow);
+      showIf(sftp, keyRow, keyNote);
+      showIf(s3, httpsRow, regionRow);
+      host.placeholder = s3 ? "s3.eu-central-1.amazonaws.com or minio.example.org:9000" : sftp ? "server.example.org or server.example.org:2222" : "ftp.example.org or ftp.example.org:2121";
+      user.placeholder = s3 ? "" : sftp ? "your user name on the server" : "anonymous";
+      remote.placeholder = s3 ? "/bucket or /bucket/folder; empty: the list of buckets" : "the server's own choice";
+      [user.ariaLabel, secret.ariaLabel] = s3 ? ["Access key", "Secret key"] : ["User name", "Password"];
+      [userRow.firstChild.textContent, secretRow.firstChild.textContent] = s3 ? ["Access key:", "Secret key:"] : ["User name:", "Password:"];
+      forgetNote.textContent = s3 ? "Forget the saved secret key" : "Forget the saved password";
+      keptNote.textContent = `A saved ${s3 ? "secret key" : "password"} is kept encrypted under your master password (Options > FTP), never in the settings file.`;
+    };
+    kind.addEventListener("change", fit);
+    // An address that begins with sftp://, s3:// or ftp:// says which it is.
+    host.addEventListener("input", () => {
+      const scheme = /^\s*(s?ftp|ftpe?s|s3):\/\//i.exec(host.value)?.[1].toLowerCase();
+      if (!scheme || protocolNamed(scheme) === kind.value) return;
+      kind.value = protocolNamed(scheme);
+      fit();
+    });
+    fit();
     const done = async () => {
-      const at = parseAddress(host.value);
+      const at = parseAddress(host.value, kind.value);
       const called = cleanName(name.value) || at?.host;
       const taken = names2().some((n) => n.toLowerCase() === called?.toLowerCase() && !(existing && n === c.name));
       problem.textContent = !at ? "Enter the server's address" : taken ? "There is a connection with this name already" : existing && open.has(c.name) && called !== c.name ? "Disconnect before you give it another name" : "";
       if (problem.textContent) return;
       let saved = c?.savedPassword ?? false;
       if (existing && saved && (forget.checked || called !== c.name)) {
+        if (!(await loginsReady())) return void (problem.textContent = "The saved logins are locked: unlock them to change what is saved for this connection");
         await (forget.checked ? call("ftp_save_password", { name: c.name, password: "" }) : call("ftp_rename_password", { from: c.name, to: called })).catch(() => { saved = false; });
         saved &&= !forget.checked;
       }
-      const conn = { name: called, host: at.host, port: at.port, user: user.value.trim() || at.user, tls: tls.checked || at.tls, passive: passive.checked, remoteDir: remote.value.trim() || at.dir, localDir: local.value.trim(), savedPassword: saved,
-        trusted: c && c.host === at.host && c.port === at.port ? c.trusted : "" };
+      const [sftp, s3] = [at.protocol === "sftp", at.protocol === "s3"];
+      const conn = { name: called, protocol: at.protocol, host: at.host, port: at.port, user: user.value.trim() || at.user, tls: s3 ? https.checked : !sftp && (tls.checked || at.tls), passive: passive.checked, remoteDir: remote.value.trim() || at.dir, localDir: local.value.trim(), savedPassword: saved,
+        keyFile: sftp ? key.value.trim() : "", region: s3 ? region.value.trim() : "",
+        // A key or certificate was accepted for one server: another address must show its own.
+        trusted: c && c.host === at.host && c.port === at.port && protocolNamed(c.protocol) === at.protocol ? c.trusted : "" };
+      noteProtocol(called, at.protocol);
       finish({ conn, password: secret.value || at.password });
     };
-    return form(existing ? "FTP connection" : "New FTP connection", done, row("Name:", name), row("Server:", host), tlsRow, row("User name:", user), row("Password:", secret),
-      c?.savedPassword ? forgetRow : "", el("p", { className: "opt-muted", textContent: "A password is kept in the Windows Credential Manager, never in the settings file." }),
-      row("Server folder:", remote), row("Local folder:", local), passiveRow, problem, buttons(["OK", done, "primary"], ["Cancel", () => finish(null)]));
+    return form(existing ? "Connection" : "New connection", done, row("Name:", name), row("Protocol:", kind), row("Server:", host), tlsRow, httpsRow, regionRow, userRow, secretRow,
+      c?.savedPassword ? forgetRow : "", keptNote,
+      keyRow, keyNote, row("Server folder:", remote), row("Local folder:", local), passiveRow, problem, buttons(["OK", done, "primary"], ["Cancel", () => finish(null)]));
   });
 
   /** Net > FTP New Connection: an address, connected once and not saved. */
   async function quickDialog() {
     const p = app.active();
     const answer = await modal((finish) => {
-      const address = field("text", settings.ftp.lastAddress ?? "", "Address", { placeholder: "ftp://user@ftp.example.org/folder" });
+      const address = field("text", settings.ftp.lastAddress ?? "", "Address", { placeholder: "ftp://user@host/folder,  sftp://user@host/folder  or  s3://host/bucket" });
       address.dataset.first = "";
       const [anonymous, anonymousRow] = check("Anonymous (no user name)", true);
       const [tls, tlsRow] = check("Encrypt (FTP over TLS)", true);
       const [passive, passiveRow] = check("Passive mode", settings.ftp.passive);
       const problem = el("p", { className: "pack-problem", role: "alert" });
-      const seen = () => { if (parseAddress(address.value)?.user) anonymous.checked = false; };
+      /** SFTP and S3 have no anonymous login, no TLS of FTP's kind and no passive mode. */
+      const seen = () => {
+        const at = parseAddress(address.value);
+        const ftp = !at || at.protocol === "ftp";
+        if (at?.user || !ftp) anonymous.checked = false;
+        showIf(ftp, anonymousRow, tlsRow, passiveRow);
+      };
       address.addEventListener("input", seen);
       seen();
       const done = () => {
         const at = parseAddress(address.value);
         if (!at) return void (problem.textContent = "Enter the server's address");
-        finish({ at, anonymous: anonymous.checked, tls: tls.checked || at.tls, passive: passive.checked });
+        const ftp = at.protocol === "ftp";
+        // A store named here is spoken to over HTTPS: one without it is a saved connection's matter.
+        finish({ at, anonymous: ftp && anonymous.checked, tls: at.protocol === "s3" || (ftp && (tls.checked || at.tls)), passive: passive.checked });
       };
-      return form("FTP: new connection", done, row("Address:", address), anonymousRow, tlsRow, passiveRow, problem, buttons(["Connect", done, "primary"], ["Cancel", () => finish(null)]));
+      return form("New connection (FTP, SFTP, S3)", done, row("Address:", address), anonymousRow, tlsRow, passiveRow, problem, buttons(["Connect", done, "primary"], ["Cancel", () => finish(null)]));
     });
     if (!answer) return;
     const { at } = answer;
-    settings.ftp.lastAddress = `ftp://${at.user && !answer.anonymous ? `${encodeURIComponent(at.user)}@` : ""}${at.host}${at.port === 21 ? "" : `:${at.port}`}${at.dir}`; // without the password
+    settings.ftp.lastAddress = `${at.protocol}://${at.user && !answer.anonymous ? `${encodeURIComponent(at.user)}@` : ""}${at.host}${at.port === defaultPort(at.protocol) ? "" : `:${at.port}`}${at.dir}`; // without the password
     app.saveSettings();
-    const conn = { ...cleanConnections([{ host: at.host, port: at.port }])[0], user: answer.anonymous ? "" : at.user, tls: answer.tls, passive: answer.passive, remoteDir: at.dir };
+    const conn = { ...cleanConnections([{ host: at.host, port: at.port, protocol: at.protocol }])[0], user: answer.anonymous ? "" : at.user, tls: answer.tls, passive: answer.passive, remoteDir: at.dir };
     conn.name = freeName(cleanName(at.host), [...names(), ...names2()]);
-    if (!answer.anonymous && !at.password) {
+    // Over SSH the user's own keys may do: the password is asked only when the server wants one.
+    if (!answer.anonymous && !at.password && at.protocol !== "sftp") {
       const got = await login(conn, "", false);
       if (!got) return;
       conn.user = got.user;
@@ -422,7 +498,7 @@ export function createFtp(app) {
     } catch (err) {
       return flash(p, errText(err), true);
     }
-    if (!list.items.length) return ask({ title: "FTP: download from list", message: "There are no FTP addresses in this file. It needs one a line, such as ftp://user@ftp.example.org/folder/file.zip" });
+    if (!list.items.length) return ask({ title: "FTP: download from list", message: "There are no FTP or SFTP addresses in this file. It needs one a line, such as ftp://user@ftp.example.org/folder/file.zip" });
     const dest = settings.ftp.downloadTo.trim() || app.realDir(p);
     const go = await ask({
       title: "FTP: download from list", message: `Download ${list.items.length} file(s) to:`, input: dest,
@@ -433,8 +509,8 @@ export function createFtp(app) {
     const total = { files: 0, dirs: 0, bytes: 0, skipped: 0, errors: list.bad.map((l) => `Not understood: ${l}`), moreErrors: 0, cancelled: false };
     for (const item of list.items) {
       // A saved connection for this server and user knows the password and the encryption.
-      const known = [...open.values()].map((s) => s.conn).concat(connections()).find((c) => c.host.toLowerCase() === item.host.toLowerCase() && c.port === item.port && (!item.user || c.user === item.user));
-      const conn = known ?? { ...cleanConnections([{ host: item.host, port: item.port }])[0], user: item.user, tls: item.tls, passive: settings.ftp.passive, name: freeName(cleanName(item.host), [...names(), ...names2()]) };
+      const known = [...open.values()].map((s) => s.conn).concat(connections()).find((c) => c.host?.toLowerCase() === item.host.toLowerCase() && c.port === item.port && protocolNamed(c.protocol) === item.protocol && (!item.user || c.user === item.user));
+      const conn = known ?? { ...cleanConnections([{ host: item.host, port: item.port, protocol: item.protocol }])[0], user: item.user, tls: item.tls || item.protocol === "s3", passive: settings.ftp.passive, name: freeName(cleanName(item.host), [...names(), ...names2()]) };
       const was = open.has(conn.name);
       const session = await connect(conn, item.password);
       if (!session) {

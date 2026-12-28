@@ -22,6 +22,7 @@ pub mod review;
 pub mod share;
 pub mod plugins;
 pub mod launch;
+pub mod logins;
 pub mod mounts;
 pub mod packers;
 pub mod search;

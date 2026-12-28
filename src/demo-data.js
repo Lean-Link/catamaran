@@ -83,6 +83,8 @@ const demoPlugin = (path) => {
 };
 
 /** The folders of the demo's FTP server. */
+const demoLogins = { exists: true, open: false, master: "demo demo", names: ["Old server"] };
+
 const demoServer = {
   "/": [dir("pub", 3)],
   "/pub": [dir("incoming", 1), file("notes.txt", 1_830, 2), file("release.zip", 12 * MB, 9), file(".profile", 60, 90)],
@@ -1260,10 +1262,38 @@ async function demoRun(cmd, args = {}) {
     case "ftp_connect":
       await sleep(600);
       if (args.server.host === "down.example") throw opError("other", "FTP: the server doesn't answer");
+      if (args.server.protocol === "s3" && !(args.server.user && (args.server.password || args.saved))) throw opError("password", "The store wants an access key and its secret key");
+      if (args.server.protocol === "s3") return { id: 1, home: "/" };
       if (args.server.tls && !args.server.trusted) throw opError("certificate", "0D:A9:60:74:12:4B:82:D0\nit was issued by nobody Windows knows");
+      if (args.server.protocol === "sftp" && !args.server.trusted) throw opError("certificate", "SHA256:Qm3xY0cT1f8kUuWv5nJr2hZp9sLdEa7Bg4Ni6Xo0Kt8\nIt isn't known yet (ssh-ed25519 key): somebody could be pretending to be this server. If its administrator gave you the fingerprint, compare the two");
       if (args.server.user && !args.server.password && !args.saved) throw opError("password", "The server refused the login: 530 wrong");
       return { id: 1, home: "/pub" };
-    case "ftp_cancel_connect": case "ftp_disconnect": case "ftp_save_password": case "ftp_rename_password":
+    case "ftp_cancel_connect": case "ftp_disconnect": case "ftp_rename_password":
+      return null;
+    // The saved logins: the demo's master password is "demo demo".
+    case "ftp_save_password":
+      if (demoLogins.exists && !demoLogins.open) throw opError("other", "The saved logins are locked: they need the master password first");
+      demoLogins.names = demoLogins.names.filter((n) => !same(n, args.name));
+      if (args.password) demoLogins.names.push(args.name);
+      return null;
+    case "logins_state":
+      return { exists: demoLogins.exists, open: demoLogins.open, has: demoLogins.open && demoLogins.names.some((n) => same(n, args.name ?? "")) };
+    case "logins_unlock":
+      await sleep(150);
+      if (demoLogins.exists && args.master !== demoLogins.master) throw opError("password", "That isn't the master password");
+      Object.assign(demoLogins, { exists: true, open: true, master: args.master });
+      return null;
+    case "logins_lock":
+      demoLogins.open = false;
+      return null;
+    case "logins_names":
+      return [...demoLogins.names];
+    case "logins_change_master":
+      if (args.old !== demoLogins.master) throw opError("password", "That isn't the master password");
+      Object.assign(demoLogins, { open: true, master: args.new });
+      return null;
+    case "logins_delete_all":
+      Object.assign(demoLogins, { exists: false, open: false, names: [] });
       return null;
     case "ftp_list": {
       await sleep(150);

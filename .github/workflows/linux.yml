@@ -64,6 +64,31 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p catamaran-core -p catamaran-mcp --no-fail-fast
 
+      # The SFTP client against a real OpenSSH server, which the script starts on 127.0.0.1 with
+      # keys of its own (the tests above use a server made of the client's own libraries).
+      - name: SFTP against an OpenSSH server
+        if: always()
+        run: |
+          sudo apt-get install -y --no-install-recommends openssh-server
+          bash scripts/sftp-openssh-test.sh
+
+      # FTP over TLS against vsftpd, which refuses data connections that aren't resumed from the
+      # control connection's TLS session. The script makes a user and a certificate authority of
+      # its own on this throwaway server, and removes them again.
+      - name: FTP over TLS against vsftpd
+        if: always()
+        run: |
+          sudo apt-get install -y --no-install-recommends vsftpd
+          bash scripts/ftps-vsftpd-test.sh
+
+      # The S3 client against a real store: MinIO's public playground, with the keys MinIO
+      # publishes for it. That server isn't ours and may be away, so this step never fails the
+      # run: its own line says how it went.
+      - name: S3 against MinIO's public playground (may be away)
+        if: always()
+        continue-on-error: true
+        run: bash scripts/s3-store-test.sh
+
       - name: The app compiles
         if: always()
         working-directory: src-tauri

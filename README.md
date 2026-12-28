@@ -9,9 +9,9 @@ was done can be undone.
 Catamaran is free and open source, from [Lean-Link](https://lean-link.com). It is written in Rust
 with [Tauri 2](https://tauri.app) and a plain HTML, CSS and JavaScript interface.
 
-**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_x64-setup.exe)**
-(version 0.1.2, 9 MB) · **Linux:** [.deb package](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.deb) (12 MB) or
-[AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.AppImage) (86 MB) ·
+**[Download Catamaran for Windows](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_x64-setup.exe)**
+(version 0.1.3, 11 MB) · **Linux:** [.deb package](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.deb) (14 MB) or
+[AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.AppImage) (92 MB) ·
 [all versions](https://github.com/Lean-Link/catamaran/releases)
 
 ![An assistant's plan is shown beside the folder, one step is left out, the rest is applied and then undone](docs/images/demo.gif)
@@ -28,7 +28,7 @@ assistant.*
 
 ### Windows
 
-1. Download [Catamaran_0.1.2_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_x64-setup.exe)
+1. Download [Catamaran_0.1.3_x64-setup.exe](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_x64-setup.exe)
    and run it. It installs for your Windows account only and needs no administrator rights.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose
    **More info**, then **Run anyway**. The release page gives the file's SHA-256 checksum if you
@@ -43,17 +43,17 @@ To remove it again: Windows Settings > Apps > Installed apps > Catamaran > Unins
 ### Linux
 
 - **Debian, Ubuntu and systems built on them** (Ubuntu 22.04 or Debian 12 and newer): download
-  [Catamaran_0.1.2_amd64.deb](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.deb), then
+  [Catamaran_0.1.3_amd64.deb](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.deb), then
 
   ```bash
-  sudo apt install ./Catamaran_0.1.2_amd64.deb
+  sudo apt install ./Catamaran_0.1.3_amd64.deb
   ```
 
   Catamaran is then in the applications menu, and `catamaran` starts it from a terminal. The
   package also installs `catamaran-mcp`, the server program for an AI assistant (Help > Setup
   Assistant shows the line to give your assistant). To remove it: `sudo apt remove catamaran`.
-- **Any other distribution:** download [Catamaran_0.1.2_amd64.AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.2/Catamaran_0.1.2_amd64.AppImage),
-  allow it to run (`chmod +x Catamaran_0.1.2_amd64.AppImage`) and start it. It is one file with
+- **Any other distribution:** download [Catamaran_0.1.3_amd64.AppImage](https://github.com/Lean-Link/catamaran/releases/download/v0.1.3/Catamaran_0.1.3_amd64.AppImage),
+  allow it to run (`chmod +x Catamaran_0.1.3_amd64.AppImage`) and start it. It is one file with
   everything inside and installs nothing. To connect an AI assistant, use the .deb package or
   build `catamaran-mcp` from source: the copy inside the AppImage has no fixed place on disk.
 
@@ -61,8 +61,8 @@ The release page gives the files' SHA-256 checksums. Settings are kept in
 `~/.config/com.leanlink.catamaran`.
 
 Not in the Linux version yet: Windows' network drives and folder sharing, files on the clipboard
-and Explorer's preview (greyed out there, with the reason), plugins (they are Windows programs),
-FTP with TLS, and saved FTP passwords.
+and Explorer's preview (greyed out there, with the reason), and plugins (they are Windows
+programs).
 
 ## Why another file manager
 
@@ -78,7 +78,7 @@ FTP with TLS, and saved FTP passwords.
   - every operation goes into a **journal** and can be undone (Ctrl+Shift+Z);
   - deleting means the Recycle Bin, unless you allow more.
 - **Private.** No account, no telemetry, no cloud service. Catamaran uses the network only when
-  you tell it to (FTP, Share with Phone).
+  you tell it to (FTP, SFTP, S3, Share with Phone).
 
 ## What it does
 
@@ -95,7 +95,10 @@ FTP with TLS, and saved FTP passwords.
   file comments, printing, Associate With.
 - **Viewer (F3):** text, binary, hex, pictures and more, reading only what is on screen, so a file
   of any size opens at once.
-- **Network:** FTP, with or without TLS; passwords are kept in the Windows Credential Manager.
+- **Network:** FTP, with or without TLS; SFTP (files over SSH; log in with a password or a key
+  file); and S3 (Amazon S3 and the stores that speak its protocol, such as MinIO, Backblaze B2,
+  Cloudflare R2 or Wasabi), with the buckets as folders. The passwords and keys you choose to
+  save are kept in one file, encrypted with a master password that only you know.
 - **Beyond Total Commander:** the operation journal with undo, AI plans, a review panel
   (Ctrl+Shift+V: Markdown, pictures, PDF pages, differences), workspaces (Ctrl+Alt+1…9), a command
   palette (Ctrl+Shift+P), a Space Map of what fills a drive (Ctrl+Shift+Q), and Share with Phone on

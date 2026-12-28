@@ -1,13 +1,15 @@
 //! Net > FTP: the window's side of `catamaran_core::ftp`. Connections live here under a number;
-//! saved passwords are in the Windows Credential Manager, and the window never gets them back.
+//! saved passwords are in the file of saved logins (`catamaran_core::logins`), which the user
+//! opens with a master password, and the window never gets them back.
 
 use crate::file_ops::{self, ErrorKind, Job, OpError, Overwrite, Summary};
 use crate::fs_ops::{self, Entry, SortSpec};
 use catamaran_core::ftp::ops::{self, Remote};
 use catamaran_core::ftp::{Client, Fail, Server, Session};
+use catamaran_core::logins::{Cost, Logins, Trouble};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager};
@@ -22,7 +24,7 @@ pub struct Connections {
 
 impl Connections {
     fn get(&self, id: u32) -> Result<Arc<Mutex<Session>>, OpError> {
-        self.open.lock().unwrap().get(&id).cloned().ok_or_else(|| OpError::new(ErrorKind::Other, "This FTP connection is closed"))
+        self.open.lock().unwrap().get(&id).cloned().ok_or_else(|| OpError::new(ErrorKind::Other, "This connection to the server is closed"))
     }
 }
 
@@ -48,7 +50,7 @@ pub async fn ftp_connect(app: AppHandle, mut server: Server, saved: Option<Strin
             server.log = crate::settings::config_dir(&app).ok().map(|d| d.join("ftp.log").display().to_string());
         }
         if let (true, Some(name)) = (server.password.is_empty(), saved) {
-            server.password = secrets::read(&name).unwrap_or_default();
+            server.password = app.state::<Saved>().login(&name).unwrap_or_default();
         }
         let mut wait = |attempt: u32, why: &str| {
             let _ = app.emit("ftp-wait", (attempt, why));
@@ -197,24 +199,229 @@ pub fn ftp_read_list(path: String) -> Result<String, String> {
     Ok(String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)).into_owned())
 }
 
+/// The saved logins while they are open, which is from the master password to the program's end
+/// (or Options > FTP > Lock).
+#[derive(Default)]
+pub struct Saved(Mutex<Option<Logins>>);
+
+fn logins_file(app: &AppHandle) -> Result<PathBuf, OpError> {
+    Ok(crate::settings::config_dir(app).map_err(|e| OpError::new(ErrorKind::Other, e))?.join("saved-logins.json"))
+}
+
+fn trouble(e: Trouble) -> OpError {
+    OpError::new(if e == Trouble::Wrong { ErrorKind::Password } else { ErrorKind::Other }, e.to_string())
+}
+
+const LOCKED: &str = "The saved logins are locked: they need the master password first";
+
+impl Saved {
+    /// The saved password of the connection `name`. One that an earlier version left in the
+    /// Windows Credential Manager still counts, and moves into the saved logins when they are open.
+    fn login(&self, name: &str) -> Option<String> {
+        let mut open = self.0.lock().unwrap();
+        if let Some(found) = open.as_ref().and_then(|l| l.get(name)) {
+            return Some(found.to_string());
+        }
+        let earlier = secrets::read(name)?;
+        if open.as_mut().is_some_and(|l| l.set(name, &earlier).is_ok()) {
+            let _ = secrets::forget(name);
+        }
+        Some(earlier)
+    }
+
+    /// Saves the password of the connection `name`; an empty one takes it away. `file`: where
+    /// the saved logins are.
+    fn save(&self, file: &Path, name: &str, password: &str) -> Result<(), OpError> {
+        let mut open = self.0.lock().unwrap();
+        match open.as_mut() {
+            Some(logins) => if password.is_empty() { logins.forget(name) } else { logins.set(name, password) }.map_err(trouble)?,
+            // Without a file there is nothing of ours to take away.
+            None if password.is_empty() && !Logins::exists(file) => {}
+            None => return Err(OpError::new(ErrorKind::Other, LOCKED)),
+        }
+        secrets::forget(name).map_err(|e| OpError::new(ErrorKind::Other, e))
+    }
+
+    /// Moves a saved password along when its connection gets another name.
+    fn rename(&self, file: &Path, from: &str, to: &str) -> Result<(), OpError> {
+        let mut open = self.0.lock().unwrap();
+        let earlier = secrets::read(from);
+        match open.as_mut() {
+            Some(logins) => {
+                logins.rename(from, to).map_err(trouble)?;
+                if let Some(password) = &earlier {
+                    logins.set(to, password).map_err(trouble)?;
+                }
+            }
+            None if Logins::exists(file) => return Err(OpError::new(ErrorKind::Other, LOCKED)),
+            None => {
+                if let Some(password) = &earlier {
+                    secrets::write(to, password).map_err(|e| OpError::new(ErrorKind::Other, e))?;
+                }
+            }
+        }
+        secrets::forget(from).map_err(|e| OpError::new(ErrorKind::Other, e))
+    }
+}
+
+#[derive(Serialize)]
+pub struct LoginsState {
+    /// There is a file of saved logins.
+    exists: bool,
+    /// The master password was given.
+    open: bool,
+    /// The password of the connection asked about can be had without it (or with it, now).
+    has: bool,
+}
+
+#[tauri::command]
+pub fn logins_state(app: AppHandle, name: Option<String>) -> Result<LoginsState, OpError> {
+    let open = app.state::<Saved>();
+    let open = open.0.lock().unwrap();
+    let has = name.is_some_and(|n| open.as_ref().is_some_and(|l| l.get(&n).is_some()) || secrets::read(&n).is_some());
+    Ok(LoginsState { exists: Logins::exists(&logins_file(&app)?), open: open.is_some(), has })
+}
+
+/// Opens the saved logins with the master password; the first time, makes them with it.
+#[tauri::command]
+pub async fn logins_unlock(app: AppHandle, master: String) -> Result<(), OpError> {
+    let path = logins_file(&app)?;
+    blocking(move || {
+        let logins = if Logins::exists(&path) { Logins::open(&path, &master) } else { Logins::create(&path, &master, Cost::USUAL) }.map_err(trouble)?;
+        *app.state::<Saved>().0.lock().unwrap() = Some(logins);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn logins_lock(app: AppHandle) {
+    *app.state::<Saved>().0.lock().unwrap() = None;
+}
+
+/// The names that have a saved login: never what is saved.
+#[tauri::command]
+pub fn logins_names(app: AppHandle) -> Result<Vec<String>, OpError> {
+    app.state::<Saved>().0.lock().unwrap().as_ref().map(Logins::names).ok_or_else(|| OpError::new(ErrorKind::Other, LOCKED))
+}
+
+/// Another master password; the one until now is asked again, whoever sits at the computer.
+#[tauri::command]
+pub async fn logins_change_master(app: AppHandle, old: String, new: String) -> Result<(), OpError> {
+    let path = logins_file(&app)?;
+    blocking(move || {
+        let mut logins = Logins::open(&path, &old).map_err(trouble)?;
+        logins.change_master(&new).map_err(trouble)?;
+        *app.state::<Saved>().0.lock().unwrap() = Some(logins);
+        Ok(())
+    })
+    .await
+}
+
+/// Throws the file of saved logins away, for one whose master password is forgotten.
+#[tauri::command]
+pub fn logins_delete_all(app: AppHandle) -> Result<(), OpError> {
+    let path = logins_file(&app)?;
+    *app.state::<Saved>().0.lock().unwrap() = None;
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(OpError::io(&path, &e)),
+        _ => Ok(()),
+    }
+}
+
 /// Saves the password of the connection `name`; an empty one takes it away.
 #[tauri::command]
-pub fn ftp_save_password(name: String, password: String) -> Result<(), String> {
-    if password.is_empty() { secrets::forget(&name) } else { secrets::write(&name, &password) }
+pub fn ftp_save_password(app: AppHandle, name: String, password: String) -> Result<(), OpError> {
+    app.state::<Saved>().save(&logins_file(&app)?, &name, &password)
 }
 
 /// Moves a saved password along when its connection gets another name.
 #[tauri::command]
-pub fn ftp_rename_password(from: String, to: String) -> Result<(), String> {
-    let Some(password) = secrets::read(&from) else { return Ok(()) };
-    secrets::write(&to, &password)?;
-    secrets::forget(&from)
+pub fn ftp_rename_password(app: AppHandle, from: String, to: String) -> Result<(), OpError> {
+    app.state::<Saved>().rename(&logins_file(&app)?, &from, &to)
 }
 
-/// The Windows Credential Manager: encrypted for this Windows account, visible to the user under
-/// Control Panel > Credential Manager as "Catamaran FTP: <name>". A password saved before the
-/// program was renamed stands there as "DualPane FTP: <name>": it is still found, and it goes
-/// when the password is forgotten or its connection renamed.
+#[cfg(test)]
+mod saved_tests {
+    use super::*;
+
+    const QUICK: Cost = Cost { memory_kib: 64, passes: 1, lanes: 1 };
+
+    fn file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("catamaran-saved-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("saved-logins.json")
+    }
+
+    #[test]
+    fn saved_only_while_open() {
+        let (file, saved) = (file("open"), Saved::default());
+        // Nothing there yet: nothing to save into, and nothing to take away is fine.
+        assert_eq!(saved.save(&file, "a", "one").unwrap_err().message, LOCKED);
+        saved.save(&file, "a", "").unwrap();
+        saved.rename(&file, "a", "b").unwrap();
+        assert_eq!(saved.login("a"), None);
+
+        *saved.0.lock().unwrap() = Some(Logins::create(&file, "master password", QUICK).unwrap());
+        saved.save(&file, "A server", "one").unwrap();
+        assert_eq!(saved.login("a SERVER").as_deref(), Some("one"));
+        saved.rename(&file, "a server", "B").unwrap();
+        assert_eq!((saved.login("A server"), saved.login("b").as_deref()), (None, Some("one")));
+
+        // Locked: the file stays as it is, whatever is asked.
+        *saved.0.lock().unwrap() = None;
+        assert_eq!(saved.login("b"), None);
+        for refused in [saved.save(&file, "b", "two"), saved.save(&file, "b", ""), saved.rename(&file, "b", "c")] {
+            assert_eq!(refused.unwrap_err().message, LOCKED);
+        }
+        let again = Logins::open(&file, "master password").unwrap();
+        assert_eq!((again.names(), again.get("b")), (vec!["B".to_string()], Some("one")));
+        *saved.0.lock().unwrap() = Some(again);
+        saved.save(&file, "b", "").unwrap();
+        assert_eq!(saved.login("b"), None);
+    }
+
+    /// Passwords that version 0.1.2 and earlier put into the Windows Credential Manager.
+    #[cfg(windows)]
+    #[test]
+    fn earlier_passwords_move_as_they_are_used() {
+        let (file, saved) = (file("earlier"), Saved::default());
+        let name = |n: &str| format!("{n} moving test {}", std::process::id());
+        let (used, renamed, forgotten) = (name("used"), name("renamed"), name("forgotten"));
+        for n in [&used, &renamed, &forgotten] {
+            secrets::write(n, "from before").unwrap();
+        }
+        // No saved logins yet: they work as before and stay where they are; a renamed one too.
+        assert_eq!(saved.login(&used).as_deref(), Some("from before"));
+        assert_eq!(secrets::read(&used).as_deref(), Some("from before"));
+        saved.rename(&file, &renamed, &name("renamed twice")).unwrap();
+        assert_eq!((secrets::read(&renamed), secrets::read(&name("renamed twice")).as_deref()), (None, Some("from before")));
+        assert!(!Logins::exists(&file));
+
+        // With the saved logins open, each moves when it is used, renamed or forgotten.
+        *saved.0.lock().unwrap() = Some(Logins::create(&file, "master password", QUICK).unwrap());
+        assert_eq!(saved.login(&used).as_deref(), Some("from before"));
+        assert_eq!(secrets::read(&used), None, "it has left the Credential Manager");
+        saved.rename(&file, &name("renamed twice"), &renamed).unwrap();
+        assert_eq!((saved.login(&renamed).as_deref(), secrets::read(&name("renamed twice")), secrets::read(&renamed)), (Some("from before"), None, None));
+        saved.save(&file, &forgotten, "").unwrap();
+        assert_eq!((saved.login(&forgotten), secrets::read(&forgotten)), (None, None));
+        let mut kept = saved.0.lock().unwrap().as_ref().unwrap().names();
+        kept.sort();
+        assert_eq!(kept, [renamed.clone(), used.clone()]);
+
+        // Locked again: they are in the file now, and nowhere else.
+        *saved.0.lock().unwrap() = None;
+        assert_eq!((saved.login(&used), saved.login(&renamed)), (None, None));
+    }
+}
+
+/// The Windows Credential Manager, where passwords were saved before there were saved logins
+/// (up to version 0.1.2): visible to the user under Control Panel > Credential Manager as
+/// "Catamaran FTP: <name>", or "DualPane FTP: <name>" from before the program was renamed. They
+/// are still found; each moves into the saved logins when it is used while those are open, and
+/// goes when it is forgotten or saved anew. Nothing new is written here, except for a connection
+/// that gets another name while there are no saved logins yet.
 #[cfg(windows)]
 mod secrets {
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_NOT_FOUND};
@@ -312,7 +519,7 @@ mod secrets {
         None
     }
     pub fn write(_name: &str, _password: &str) -> Result<(), String> {
-        Err("Passwords can only be saved on Windows; leave the field empty to be asked each time".into())
+        Ok(())
     }
     pub fn forget(_name: &str) -> Result<(), String> {
         Ok(())

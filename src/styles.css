@@ -1754,6 +1754,8 @@ dialog.modal.ftp-form { width: min(520px, calc(100vw - 32px)); }
 .ftp-form .pack-row { margin: 0; }
 .ftp-form .pack-row > span:first-child { flex-basis: 96px; }
 .ftp-form p:empty { display: none; }
+.logins-list { width: 100%; margin: 4px 0; }
+dialog.modal .buttons.logins-buttons { justify-content: flex-start; }
 .ftp-body { display: grid; grid-template-columns: 1fr max-content; gap: 10px; min-height: 230px; }
 .ftp-list { max-height: 330px; }
 .ftp-list li { justify-content: space-between; }

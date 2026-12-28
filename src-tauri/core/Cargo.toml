@@ -1,6 +1,6 @@
 [package]
 name = "catamaran-core"
-version = "0.1.2"
+version = "0.1.3"
 description = "Catamaran's file engine without a window: listings, copy/move/delete, zip, search, sync, viewer reads"
 license = "MIT OR Apache-2.0"
 authors = ["Lean-Link and the Catamaran contributors"]
@@ -37,6 +37,22 @@ sha2 = "0.10"
 # QR code's squares (MIT / Apache-2.0, no dependencies of its own without its picture features).
 getrandom = "0.3"
 qrcode = { version = "0.14", default-features = false }
+# Net > SFTP (ftp/sftp.rs): SSH and its file protocol, all Rust (Apache-2.0), with `ring` for
+# the encryption so that no C library and no assembler is needed to build. They are async:
+# tokio (already there through Tauri) runs them on the calling thread.
+russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+russh-sftp = "4"
+tokio = { version = "1", features = ["rt", "net", "time", "io-util"] }
+# TLS where Windows' own isn't there (FTP over TLS on Linux and macOS; ftp/stream.rs): pure Rust
+# with `ring`, which SSH brings anyway. The certificates are judged by the system's own store.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+ring = "0.17"
+# The saved logins: the key from the master password. Both are in the tree already, for SFTP.
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+zeroize = "1"
+# S3 (ftp/s3.rs) is HTTPS: a small blocking HTTP client, on the same TLS and certificate store.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [target.'cfg(windows)'.dependencies]
 # FTP over TLS with Windows' own TLS and certificate store.
@@ -53,6 +69,11 @@ libc = "0.2"
 [dev-dependencies]
 # The tests write the RAR files that they read.
 rars = { version = "0.13.5", default-features = false, features = ["write"] }
+# For tests/sftp.rs: the keys of its own SFTP server, and that server's connections.
+rand = "0.10"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time"] }
+# For tests/ftps.rs: the certificate of its own FTP server.
+rcgen = "0.14"
 
 # For tests/plugins.rs: a plugin of all four kinds, and a program that hosts it.
 [[example]]
